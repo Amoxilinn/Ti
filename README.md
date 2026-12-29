@@ -1,6 +1,6 @@
-# 硯题 · Phase 1
+# 硯题 · Phase 2
 
-个人期末复习系统。当前提供共享引擎、SQLite、Hono API 和可构建的 React 状态页。完整界面留给 Phase 2 和 3。数据结构与导入示例见 [架构规范](docs/ARCHITECTURE.md) 和 [导入规范](docs/IMPORT_SPEC.md)。
+个人期末复习系统。当前支持概览、知识点主动回忆、专项练习、背题速览、今日复习和错题重刷。模拟考试、独立错题本、导入管理和设置页保留 Phase 3 入口。数据结构与导入示例见 [架构规范](docs/ARCHITECTURE.md) 和 [导入规范](docs/IMPORT_SPEC.md)。
 
 ## 本地运行
 
@@ -45,9 +45,9 @@ npm run start
 ## 作答与结算
 
 1. 向 `POST /sessions` 传 `{"mode":"exam","paperId":"…"}`。也可指定 `subjectId`、有序顶层 `questionIds`，或用 `config` 的 `random`、`limit`、`durationMinutes`、`chapterId`、`type`、`difficulty`、`knowledgeId`、`favorite`、`tag` 组卷。试卷固定多选规则，材料题按子题原始分值比例分配卷面分。会话冻结开考题目和评分规则。
-2. `practice` 即时判分，`wrong` 重刷错题，`review` 提供到期知识点、到期题及错题，知识点沿用独立复习接口。`recite` 直接显示答案，结束时不更新错次。用 `GET /sessions/:id` 恢复会话，用 `GET /sessions` 查历史。
-3. `POST /sessions/:id/answer` 使用 `{"questionId":"…","answer":["A","C"]}`。材料题传子题 ID。单选与主观题传字符串，判断传布尔值，多选和填空传字符串数组。可单独传 `flagged` 标记疑难。练习填空可再次提交 `override` 或逐空 `corrections`，数组中 null 表示沿用自动判断。多选空答为零分。
-4. `exam` 交卷前只保存答案，超时拒绝改答，由客户端调用 `POST /sessions/:id/submit` 交卷。缺答客观题按零分处理。有待自评题时返回 `grading`。向 `POST /sessions/:id/grade-subjective` 传 `questionId`，并选用 `checkedPoints` 踩分点 ID 数组、`score` 或 `selfRating`（unknown、partial、mastered）之一。部分掌握按一半分值计算。
+2. `practice` 即时判分，`wrong` 重刷错题，`review` 提供到期知识点、到期题及错题，知识点沿用独立复习接口。首页单列 `today.unlearnedKnowledgePoints`，通过 `config.includeUnlearned` 将未学项加入复习。`recite` 直接显示答案，结束时不更新错次。用 `GET /sessions/:id` 恢复会话，用 `GET /sessions` 查历史。
+3. `POST /sessions/:id/answer` 使用 `{"questionId":"…","answer":["A","C"]}`。材料题传子题 ID。单选与主观题传字符串，判断传布尔值，多选和填空传字符串数组。单独传 `flagged` 标记疑难时也支持材料父题 ID。未判分的填空题返回 `blankCount`。练习填空可再次提交 `override` 或逐空 `corrections`，数组中 null 表示沿用自动判断。多选空答为零分。
+4. `exam` 交卷前只保存答案，超时拒绝改答，由客户端调用 `POST /sessions/:id/submit` 交卷。模拟考缺答按零分处理。其他练习提前结束只结算实际作答的分值与错次，材料题全部作答后才更新父题进度。有待自评题时返回 `grading`。向 `POST /sessions/:id/grade-subjective` 传 `questionId`，并选用 `checkedPoints` 踩分点 ID 数组、`score` 或 `selfRating`（unknown、partial、mastered）之一。部分掌握按一半分值计算。
 5. 全部批改完成后状态变为 `submitted`。按子题统计 `report.weakChapters` 与 `report.weakKnowledgePoints` 的失分，按失分降序排列。错题和 SRS 仅结算一次，默认连续两次答对移出错题本。
 
 ## 导入、图片与备份

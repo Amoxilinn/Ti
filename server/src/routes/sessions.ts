@@ -21,7 +21,7 @@ import {
 } from '@yanti/shared'
 import { Store, ensure, now } from '../db/connection.js'
 import { bank, knowledgeList, paper } from '../db/catalog.js'
-import { due, dueKnowledge } from './review.js'
+import { due, dueKnowledge, unlearnedKnowledge } from './review.js'
 type Item = Question | SubQuestion
 type Config = {
   knowledgePoints?: KnowledgePoint[]
@@ -70,15 +70,15 @@ function create(s: Store, input: z.infer<typeof sessionInput>) {
     }
   }
   if (!ids && config.limit) questions = questions.slice(0, config.limit)
-  const knowledgePoints =
-    mode === 'review' && !ids
-      ? dueKnowledge(knowledgeList(s, subjectId ?? undefined)).filter(
-          (k) =>
-            (!config.chapterId || config.chapterId === k.chapterId) &&
-            (!config.tag || k.tags.includes(config.tag)) &&
-            (!config.knowledgeId || config.knowledgeId === k.id),
-        )
-      : undefined
+  const points = mode === 'review' && !ids ? knowledgeList(s, subjectId ?? undefined) : undefined
+  const knowledgePoints = points
+    ? [...dueKnowledge(points), ...(config.includeUnlearned ? unlearnedKnowledge(points) : [])].filter(
+        (k) =>
+          (!config.chapterId || config.chapterId === k.chapterId) &&
+          (!config.tag || k.tags.includes(config.tag)) &&
+          (!config.knowledgeId || config.knowledgeId === k.id),
+      )
+    : undefined
   ensure(questions.length || knowledgePoints?.length, '没有符合条件的题目或知识点')
   ensure(new Set(questions).size === questions.length, '题目不能重复')
   // Freeze paper weights, including proportional child weights.
@@ -127,15 +127,24 @@ function view(s: Store, id: string) {
   const records = attempts(s, id)
   const byId = new Map(records.map((a) => [a.questionId, a]))
   const blind = e.mode === 'exam' && e.status === 'in_progress'
-  const grades = questions.map((q) => ({
-    questionId: q.id,
-    ...aggregateGrades(
-      leaves(q).map(
-        (item) =>
-          byId.get(item.id) ?? { result: 'pending', earnedScore: 0, maxScore: item.defaultScore },
-      ),
-    ),
-  }))
+  const grades = questions.flatMap((q) => {
+    // Once practice ends, skipped items have neither a grade nor a weight.
+    const items = leaves(q).filter(
+      (v) => e.status === 'in_progress' || e.mode === 'exam' || byId.has(v.id),
+    )
+    if (!items.length) return []
+    return [
+      {
+        questionId: q.id,
+        ...aggregateGrades(
+          items.map(
+            (item) =>
+              byId.get(item.id) ?? { result: 'pending', earnedScore: 0, maxScore: item.defaultScore },
+          ),
+        ),
+      },
+    ]
+  })
   function visible(item: Item) {
     if (
       !blind &&
@@ -146,6 +155,7 @@ function view(s: Store, id: string) {
       return item
     return {
       ...item,
+      blankCount: item.type === 'fill' && Array.isArray(item.answer) ? item.answer.length : undefined,
       answer: undefined,
       scoringPoints: undefined,
       explanation: undefined,
@@ -229,7 +239,9 @@ function settle(s: Store, e: Exam) {
   }
   const threshold = s.settings().wrongBookAutoRemoveStreak
   for (const root of e.config.questions) {
-    const grades = leaves(root).map((q) => {
+    const answered = leaves(root).filter((q) => e.mode === 'exam' || byId.has(q.id))
+    if (!answered.length) continue
+    const grades = answered.map((q) => {
       const g = byId.get(q.id)
       ensure(g, '会话题目已删除，请重新创建会话', 409)
       updateProgress(s, q, g, threshold)
@@ -238,7 +250,9 @@ function settle(s: Store, e: Exam) {
       for (const id of new Set([...root.knowledgeIds, ...q.knowledgeIds])) add(knowledge, id, g)
       return g
     })
-    if (root.type === 'composite') updateProgress(s, root, aggregateGrades(grades), threshold)
+    // A correct subset cannot advance the whole material's mastery streak.
+    if (root.type === 'composite' && grades.length === root.subQuestions.length)
+      updateProgress(s, root, aggregateGrades(grades), threshold)
   }
   const weak = (m: Map<string, Weakness>) =>
     [...m.values()].filter((v) => v.lostScore > 1e-8).sort((a, b) => b.lostScore - a.lostScore)
@@ -258,12 +272,18 @@ function submit(s: Store, e: Exam) {
     return
   }
   const records = attempts(s, e.id)
-  const byId = new Map(records.map((a) => [a.questionId, a]))
-  for (const q of e.config.questions.flatMap(leaves)) {
-    const old = byId.get(q.id)
-    if (old && e.mode !== 'exam') continue
-    const answer = old?.userAnswer ?? null
-    record(s, e, q, answer, gradeQuestion(q, answer, e.config))
+  if (e.mode === 'exam') {
+    const byId = new Map(records.map((a) => [a.questionId, a]))
+    for (const q of e.config.questions.flatMap(leaves)) {
+      const answer = byId.get(q.id)?.userAnswer ?? null
+      const grade =
+        answer === null || (typeof answer === 'string' && !answer.trim())
+          ? { result: 'wrong' as const, earnedScore: 0, maxScore: q.defaultScore }
+          : gradeQuestion(q, answer, e.config)
+      record(s, e, q, answer, grade)
+    }
+  } else {
+    s.write('exam_sessions', { totalScore: records.reduce((sum, a) => sum + a.maxScore, 0) }, e.id)
   }
   settle(s, e)
 }
@@ -303,7 +323,10 @@ export function sessions(app: Hono, s: Store) {
         '考试时间已到，请交卷',
         409,
       )
-    const q = e.config.questions.flatMap(leaves).find((q) => q.id === body.questionId)
+    const flagOnly = body.flagged !== undefined && Object.keys(body).length === 2
+    const q =
+      e.config.questions.flatMap(leaves).find((q) => q.id === body.questionId) ??
+      (flagOnly ? e.config.questions.find((q) => q.id === body.questionId) : undefined)
     ensure(q, '请提交本会话内的独立题或子题')
     const correcting = body.override !== undefined || body.corrections !== undefined
     ensure(!correcting || (q.type === 'fill' && e.mode !== 'exam'), '仅练习填空题允许纠偏')

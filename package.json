@@ -20,10 +20,14 @@
   "devDependencies": {
     "@types/node": "^22",
     "concurrently": "^9",
+    "jsdom": "^27.4.0",
     "prettier": "^3",
     "tsx": "^4",
     "typescript": "^5.9.3",
     "vite": "^7",
     "vitest": "^4"
+  },
+  "overrides": {
+    "katex": "^0.19.4"
   }
 }

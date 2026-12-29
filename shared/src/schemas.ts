@@ -155,6 +155,7 @@ export const sessionInput = z.object({
       tag: text.optional(),
       knowledgeId: text.optional(),
       random: z.boolean().optional(),
+      includeUnlearned: z.boolean().optional(),
       limit: z.int().positive().optional(),
       durationMinutes: z.int().positive().optional(),
       multipleChoiceScoring: z.enum(['partial', 'strict']).optional(),
@@ -239,6 +240,7 @@ export const reportSchema = z.object({
   weakKnowledgePoints: z.array(weaknessSchema),
 })
 const visibleItem = item.extend({
+  blankCount: z.int().positive().optional(),
   ...stats,
   answer: answerSchema.optional(),
   explanation: z.string().optional(),

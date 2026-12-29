@@ -416,3 +416,77 @@ it('仅知识点到期时可创建、查询并完成今日复习', async () => {
   expect((await api('sessions/' + session.id + '/submit', {})).status).toBe('submitted')
   expect((await api('dashboard/summary')).today.knowledgePoints).toHaveLength(0)
 })
+it.each(['practice', 'wrong', 'review'])(
+  '%s 提前结束只结算已答子题，不影响未答题或父题',
+  async (mode) => {
+    setup(true)
+    const qs: Question[] = await api('questions')
+    const root = qs.at(-1)!,
+      first = root.subQuestions[0]!
+    const { id } = await api('sessions', { mode, questionIds: qs.map((q) => q.id) })
+    const path = 'sessions/' + id
+    await api(path + '/answer', { questionId: first.id, answer: 'B' })
+    const done = sessionDetailSchema.parse(await api(path + '/submit', {}))
+    expect(done).toMatchObject({ status: 'submitted', totalScore: first.defaultScore, earnedScore: 0 })
+    expect(done.attempts).toHaveLength(1)
+    expect(done.grades).toEqual([
+      { questionId: root.id, maxScore: first.defaultScore, earnedScore: 0, result: 'wrong' },
+    ])
+    expect(done.report?.weakKnowledgePoints[0]?.lostScore).toBe(first.defaultScore)
+    const after: Question[] = await api('questions')
+    expect(after.slice(0, -1)).toEqual(qs.slice(0, -1))
+    expect(after.at(-1)).toMatchObject({ wrongCount: 0, lastReviewedAt: null })
+    expect(after.at(-1)?.subQuestions[0]).toMatchObject({ inWrongBook: true, wrongCount: 1 })
+    expect(after.at(-1)?.subQuestions.slice(1)).toEqual(root.subQuestions.slice(1))
+  },
+)
+it('只标记材料父题不写入作答，交卷时未答主客观题均记零分', async () => {
+  setup(true)
+  const [root] = await api('questions?type=composite')
+  const { id } = await api('sessions', { mode: 'exam', questionIds: [root.id] })
+  const path = 'sessions/' + id
+  for (const flagged of [true, false]) {
+    const state = await api(path + '/answer', { questionId: root.id, flagged })
+    expect(state.config.flaggedQuestionIds).toEqual(flagged ? [root.id] : [])
+    expect(state.attempts).toEqual([])
+  }
+  for (const extra of [{ answer: null }, { userAnswer: 'A' }, { override: true }])
+    await api(path + '/answer', { questionId: root.id, flagged: true, ...extra }, 'POST', 400)
+  const done = sessionDetailSchema.parse(await api(path + '/submit', {}))
+  expect(done.status).toBe('submitted')
+  expect(done.attempts.map((a) => a.result)).toEqual(['wrong', 'wrong', 'wrong'])
+  expect((await api('questions/' + root.id)).inWrongBook).toBe(true)
+})
+it('未学项单列，首次复习可显式包含未学知识点，空交练习不产生错题', async () => {
+  setup(true)
+  const { today } = await api('dashboard/summary')
+  expect(today.knowledgePoints).toEqual([])
+  expect(today.unlearnedKnowledgePoints).toHaveLength(4)
+  const review = await api('sessions', { mode: 'review', config: { includeUnlearned: true } })
+  expect(review.knowledgePoints).toEqual(today.unlearnedKnowledgePoints)
+  await api('knowledge/' + review.knowledgePoints[0].id + '/review', { rating: 'unknown' })
+  expect((await api('dashboard/summary')).today.unlearnedKnowledgePoints).toHaveLength(3)
+  const session = await api('sessions', { mode: 'practice' })
+  expect(session.questions[3].blankCount).toBe(2)
+  expect(session.questions[3].answer).toBeUndefined()
+  expect((await api('sessions/' + session.id + '/submit', {})).attempts).toEqual([])
+  expect(await api('questions?inWrongBook=true')).toEqual([])
+})
+it('练习提前结束后自评只结算已答主观题，独立题和整道材料题保持原状', async () => {
+  setup(true)
+  const qs: Question[] = await api('questions')
+  const q = qs.find((v) => v.type === 'subjective')!
+  const { id } = await api('sessions', { mode: 'practice' })
+  const path = 'sessions/' + id
+  await api(path + '/answer', { questionId: q.id, answer: '' })
+  expect((await api(path + '/submit', {})).status).toBe('grading')
+  const done = await api(path + '/grade-subjective', { questionId: q.id, selfRating: 'mastered' })
+  expect(done).toMatchObject({
+    status: 'submitted',
+    totalScore: q.defaultScore,
+    earnedScore: q.defaultScore,
+  })
+  const after: Question[] = await api('questions')
+  expect(after.filter((v) => v.id !== q.id)).toEqual(qs.filter((v) => v.id !== q.id))
+  expect((await api('dashboard/summary')).subjects[0].attemptCount).toBe(1)
+})

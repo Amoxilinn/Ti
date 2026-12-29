@@ -9,6 +9,11 @@ export function dueKnowledge(items: KnowledgePoint[], time = now()) {
     .filter((k) => k.nextReviewAt && k.nextReviewAt <= time)
     .sort((a, b) => a.nextReviewAt!.localeCompare(b.nextReviewAt!) || b.importance - a.importance)
 }
+export function unlearnedKnowledge(items: KnowledgePoint[]) {
+  return items
+    .filter((k) => k.nextReviewAt === null && k.mastery === 'unlearned')
+    .sort((a, b) => b.importance - a.importance)
+}
 export function review(app: Hono, s: Store) {
   app.get('/api/dashboard/summary', (c) => {
     const filter = c.req.query('subjectId'),
@@ -50,6 +55,7 @@ export function review(app: Hono, s: Store) {
     return c.json({
       subjects: stats,
       today: {
+        unlearnedKnowledgePoints: unlearnedKnowledge(knowledgePoints),
         knowledgePoints: dueKnowledge(knowledgePoints, time),
         questions: questions.filter((q) => [q, ...q.subQuestions].some((v) => due(v, time))),
       },

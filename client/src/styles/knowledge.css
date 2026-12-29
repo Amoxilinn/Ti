@@ -1,0 +1,104 @@
+.study-layout {
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.study-layout > section {
+  position: sticky;
+  top: 20px;
+  max-height: calc(100dvh - 40px);
+  overflow: auto;
+  padding: 16px;
+}
+.tree {
+  gap: 10px;
+}
+.chapter {
+  gap: 0;
+}
+.chapter button:first-child {
+  justify-content: start;
+  flex: 1;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.chapter .icon svg {
+  width: 14px;
+  color: var(--muted);
+}
+.point {
+  display: flex;
+  justify-content: start;
+  width: 100%;
+  text-align: left;
+  padding: 9px 8px 9px 22px;
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+}
+.point i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.point .unlearned {
+  background: var(--border);
+}
+.point.active,
+.btn[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.article {
+  max-width: 74ch;
+  font-size: 16px;
+  margin: auto;
+  gap: 22px;
+}
+.article h1 {
+  font-size: 22px;
+}
+.rating {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.rating button {
+  background: var(--state);
+  border-color: transparent;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px;
+}
+.rating small {
+  color: inherit;
+  font-size: 12px;
+}
+.notes {
+  border-block: 1px solid var(--border);
+  padding: 12px 0;
+}
+.notes .stack,
+.notes .reading {
+  margin-top: 10px;
+}
+@media (max-width: 1023px) {
+  .study-layout {
+    display: block;
+  }
+}
+@media (max-width: 620px) {
+  .rating button {
+    flex-direction: column;
+    gap: 3px;
+    padding: 8px 4px;
+  }
+  .article {
+    gap: 16px;
+  }
+}

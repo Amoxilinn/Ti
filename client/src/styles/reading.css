@@ -1,0 +1,219 @@
+.reading {
+  font-size: 16px;
+  line-height: 1.75;
+  max-width: min(100%, 74ch);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-weight: 400;
+}
+.reading :is(p, ul, ol, blockquote, pre, table, .codebox) {
+  margin: 0.85em 0;
+}
+.reading > :first-child {
+  margin-top: 0;
+}
+.reading > :last-child {
+  margin-bottom: 0;
+}
+.reading :is(h1, h2, h3, h4) {
+  margin: 1em 0 0.6em;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.reading h1 {
+  font-size: 1.42em;
+}
+.reading h2 {
+  font-size: 1.24em;
+}
+.reading h3 {
+  font-size: 1.12em;
+}
+.reading a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.reading ul {
+  list-style: disc;
+  padding-left: 1.6em;
+}
+.reading ol {
+  list-style: decimal;
+  padding-left: 1.6em;
+}
+.reading blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 1em;
+  color: var(--secondary);
+}
+.reading :is(th, td) {
+  border: 1px solid var(--border);
+  padding: 5px 12px;
+}
+.reading th,
+.reading :not(pre) > code {
+  background: var(--subtle);
+}
+.reading :not(pre) > code {
+  padding: 2px 4px;
+  font-size: 0.9em;
+  border-radius: 4px;
+}
+.reading .katex {
+  font-size: 1.08em;
+}
+.reading .katex-display {
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.4em 0;
+  max-width: 100%;
+}
+.reading .katex-display > .katex {
+  width: max-content;
+  min-width: 100%;
+}
+.reading .figure {
+  margin: 14px auto;
+  max-height: 360px;
+  max-width: 100%;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: zoom-in;
+}
+.reading mark,
+.reading .gap-mask {
+  background: var(--tint);
+  color: var(--accent);
+  padding: 1px 4px;
+  border-bottom: 1px solid currentColor;
+}
+.reading .gap-mask {
+  display: inline;
+  min-height: 0;
+  max-width: 100%;
+  white-space: normal;
+  line-height: inherit;
+  font: inherit;
+  border: 1px dashed var(--accent);
+  border-radius: 7px;
+  padding: 1px 8px;
+  overflow-wrap: anywhere;
+}
+.gap-mask span {
+  transition: opacity 0.16s;
+}
+.gap-mask[aria-expanded='false'] > span {
+  opacity: 0;
+  user-select: none;
+  pointer-events: none;
+}
+.codebox {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--paper);
+  font: 13px/1.65 var(--mono);
+  overflow: hidden;
+}
+.codebox > .spread {
+  padding: 3px 12px;
+  color: var(--secondary);
+  border-bottom: 1px solid var(--border);
+}
+.codebox pre {
+  margin: 0;
+  overflow: auto;
+  padding: 14px;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-built_in,
+.hljs-attr {
+  color: var(--accent);
+  font-weight: 600;
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition {
+  color: var(--sage);
+}
+.hljs-number,
+.hljs-title,
+.hljs-literal,
+.hljs-variable {
+  color: var(--ochre);
+}
+.hljs-comment,
+.hljs-quote {
+  color: var(--secondary);
+  font-style: italic;
+}
+.editor {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.editor > .spread {
+  padding: 5px 12px;
+  background: var(--paper);
+  font-size: 13px;
+  color: var(--secondary);
+}
+.editor > .reading {
+  padding: 12px;
+}
+.editor textarea {
+  border: none;
+  display: block;
+  line-height: 1.75;
+  border-radius: 0;
+  font-size: 15px;
+}
+.editor textarea:focus {
+  outline-offset: -2px;
+}
+dialog.lightbox {
+  width: 100%;
+  max-width: 100%;
+  max-height: 100dvh;
+  background: transparent;
+  color: #fff;
+  border: none;
+}
+.lightbox::backdrop {
+  background: #101114ec;
+}
+.lightbox .modal-body {
+  height: 100dvh;
+  padding: 12px 20px;
+  display: flex;
+  flex-direction: column;
+}
+.lightbox .modal-body header,
+.zoom-bar {
+  background: transparent;
+  color: white;
+}
+.zoom-bar {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+.lightbox button {
+  color: white;
+  padding: 10px;
+}
+.zoom-image {
+  overflow: auto;
+  flex: 1;
+  display: flex;
+}
+.zoom-image img {
+  max-width: none;
+  object-fit: contain;
+  margin: auto;
+  flex-shrink: 0;
+}

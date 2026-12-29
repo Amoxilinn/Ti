@@ -3,6 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      const theme = localStorage.getItem('theme') || 'light'
+      if (theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.classList.add('dark')
+    </script>
+    <style>
+      html {
+        background: #f7f6f2;
+      }
+      html.dark {
+        background: #131416;
+        color-scheme: dark;
+      }
+    </style>
     <title>硯题 · 期末复习</title>
   </head>
   <body>

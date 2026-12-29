@@ -1,0 +1,205 @@
+.practice {
+  gap: 16px;
+}
+.practice > .question,
+.practice > .article {
+  width: 100%;
+  max-width: 820px;
+  margin: auto;
+}
+.question {
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  padding: 24px;
+  background: var(--surface);
+  scroll-margin-top: 10px;
+}
+.question > .reading {
+  font-weight: 500;
+}
+.options {
+  display: grid;
+  gap: 10px;
+}
+.option {
+  display: flex;
+  align-items: flex-start;
+  justify-content: start;
+  text-align: left;
+  padding: 12px 15px;
+  min-height: 48px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  gap: 12px;
+}
+.option > span {
+  font-weight: 600;
+  min-width: 20px;
+  line-height: 28px;
+}
+.option:disabled {
+  opacity: 1;
+}
+.option:hover:not(:disabled),
+.option.picked {
+  background: var(--tint);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.option:is(.wrong, .correct) {
+  background: var(--state);
+  border-color: currentColor;
+}
+.solution {
+  background: var(--paper);
+  border-radius: 7px;
+  padding: 16px;
+}
+.solution h3 {
+  font-size: 14px;
+  color: var(--accent);
+  margin-bottom: 5px;
+}
+.assessment {
+  gap: 10px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.assessment output {
+  font-weight: 600;
+  color: var(--accent);
+}
+.assessment label .reading {
+  font-size: 15px;
+}
+.assessment small {
+  flex: none;
+  margin-left: auto;
+}
+.q-tools {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  gap: 6px;
+}
+.q-tools button {
+  font-size: 13px;
+}
+.composite {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.07fr);
+  align-items: start;
+  gap: 16px;
+}
+.material,
+.children {
+  height: calc(100dvh - 214px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.material-content {
+  margin-top: 14px;
+}
+.children .question {
+  flex: none;
+}
+.children .focused {
+  border-color: var(--accent);
+}
+.help {
+  align-self: flex-end;
+  text-align: right;
+}
+.help button {
+  margin-left: 12px;
+  font-size: 13px;
+}
+@media (max-width: 1023px) {
+  .composite {
+    display: block;
+  }
+  .material {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    padding: 4px 14px;
+    margin-bottom: 12px;
+    height: auto;
+    overflow: visible;
+  }
+  .material > .mobile {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .material:not(.expanded) .material-content {
+    display: none;
+  }
+  .material-content {
+    margin: 0 0 8px;
+    max-height: 36dvh;
+    overflow: auto;
+  }
+  .material-content > * {
+    flex: none;
+  }
+  .children {
+    height: auto;
+    overflow: visible;
+  }
+  .children .question {
+    scroll-margin-top: calc(36dvh + 80px);
+  }
+  .question {
+    padding: 16px;
+  }
+  .operations {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    z-index: 10;
+    gap: 3px;
+  }
+  .operations button {
+    padding: 6px 9px;
+    gap: 5px;
+  }
+  .practice .metrics strong {
+    font-size: 20px;
+  }
+}
+@media (max-width: 370px) {
+  .operations .btn svg {
+    display: none;
+  }
+  .operations button {
+    font-size: 13px;
+  }
+}
+@media (min-width: 1024px) {
+  .session-shell main {
+    padding-bottom: 18px;
+  }
+  .practice:not(:has(.composite)) {
+    max-width: 820px;
+  }
+  .q-tools > .row {
+    column-gap: 16px;
+  }
+}
+@media (max-width: 1023px) {
+  .practice > .question .submit-answer,
+  .practice > .question .favorite,
+  .material .favorite {
+    display: none;
+  }
+  .q-tools .row {
+    column-gap: 16px;
+  }
+  .practice .question textarea,
+  .editor textarea {
+    font-size: 16px;
+  }
+}
