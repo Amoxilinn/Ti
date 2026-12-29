@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { Hono } from 'hono'
+import { cors } from 'hono/cors'
 import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
 import { serveStatic } from '@hono/node-server/serve-static'
@@ -31,6 +32,23 @@ export function createApp(
     console.error(e)
     return c.json({ error: '服务器内部错误' }, 500)
   })
+  app.use(
+    '/api/*',
+    cors({
+      origin: (origin) => origin || '*',
+      credentials: true,
+      allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+      allowHeaders: ['Content-Type'],
+    }),
+  )
+  app.use(
+    '/uploads/*',
+    cors({
+      origin: (origin) => origin || '*',
+      credentials: true,
+      allowMethods: ['GET', 'OPTIONS'],
+    }),
+  )
   app.use('/api/*', (c, next) =>
     bodyLimit({
       maxSize: (c.req.path === '/api/backup/restore' ? 257 : 33) * MB,

@@ -1,0 +1,95 @@
+name: Release Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v1.0.0)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck & test
+        run: npm run typecheck && npm run test
+
+      - name: Build web assets & server
+        run: npm run build
+
+      - name: Sync Capacitor Android
+        run: npx cap sync android
+
+      - name: Build Android APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Prepare APK artifact
+        id: meta
+        shell: bash
+        run: |
+          TAG="${{ github.event.inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+              TAG="${GITHUB_REF#refs/tags/}"
+            else
+              TAG="v0.0.0-dev-${GITHUB_SHA::7}"
+            fi
+          fi
+          APK_NAME="yanti-${TAG}-android.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "apk=$APK_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.apk }}
+          path: ${{ steps.meta.outputs.apk }}
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "硯题 ${{ steps.meta.outputs.tag }}"
+          generate_release_notes: true
+          body: |
+            ## 硯题 · 期末复习与题库系统 (${{ steps.meta.outputs.tag }})
+
+            ### Android 手机客户端安装说明
+            1. 下载下方附件中的 `${{ steps.meta.outputs.apk }}` 安装到安卓手机（如提示未知来源，允许安装即可）。
+            2. **默认本地离线模式**：安装打开即可离线复习、刷题、导入 JSON / Markdown / ZIP 题库，断网可用。
+            3. **联机同步电脑**：在「设置 → 数据源与同步模式」中选择「连接远程服务器」，填入电脑局域网地址（如 `http://192.168.x.x:3000`）即可实时共享题库与刷题进度。
+          files: |
+            ${{ steps.meta.outputs.apk }}

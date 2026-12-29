@@ -1,7 +1,14 @@
 import { useState, useEffect } from 'react'
 import QRCode from 'qrcode'
 import type { Settings } from '@yanti/shared'
-import { api } from '../api'
+import {
+  api,
+  getTransportConfig,
+  isNativeApp,
+  setTransportConfig,
+  testRemoteConnection,
+  type DataMode,
+} from '../api'
 import { Modal, useAction, useLoad } from '../components/common/ui'
 import { CopyButton } from '../components/common/CopyButton'
 import { useCourse } from '../components/layout/Shell'
@@ -69,12 +76,138 @@ function Network() {
     </div>
   )
 }
+function DataSource() {
+  const native = isNativeApp()
+  const current = getTransportConfig()
+  const [mode, setMode] = useState<DataMode>(current.mode)
+  const [remoteUrl, setRemoteUrl] = useState(current.remoteUrl)
+  const [testing, setTesting] = useState(false)
+  const [probe, setProbe] = useState<{ ok: boolean; text: string }>()
+
+  const changed = mode !== current.mode || (mode === 'remote' && remoteUrl.trim() !== current.remoteUrl)
+
+  async function probeServer() {
+    setTesting(true)
+    setProbe(undefined)
+    const res = await testRemoteConnection(remoteUrl)
+    setTesting(false)
+    if (res.ok) {
+      setRemoteUrl(res.url)
+      setProbe({
+        ok: true,
+        text: res.passwordRequired ? '连接正常（目标服务已开启口令保护）' : '连接正常，可以切换',
+      })
+    } else {
+      setProbe({ ok: false, text: res.error || '连接失败' })
+    }
+  }
+
+  function apply() {
+    setTransportConfig({ mode, remoteUrl })
+    location.reload()
+  }
+
+  return (
+    <section className="card stack">
+      <div className="spread wrap">
+        <h2>数据源与同步模式</h2>
+        <span className="tag">
+          {current.mode === 'offline'
+            ? '本地离线存储'
+            : current.mode === 'remote'
+              ? '远程服务器'
+              : '当前本地服务'}
+        </span>
+      </div>
+      <small>
+        手机 App 默认使用本地离线存储，断网也能正常导题、复习和刷题；需要与电脑实时共享数据时，可切换为连接局域网或云服务器。
+      </small>
+      <div className="cols">
+        {!native && (
+          <label>
+            <input
+              type="radio"
+              name="data-mode"
+              checked={mode === 'server'}
+              onChange={() => {
+                setMode('server')
+                setProbe(undefined)
+              }}
+            />
+            当前服务（默认）
+          </label>
+        )}
+        <label>
+          <input
+            type="radio"
+            name="data-mode"
+            checked={mode === 'offline'}
+            onChange={() => {
+              setMode('offline')
+              setProbe(undefined)
+            }}
+          />
+          本地离线模式（本机独立存储）
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="data-mode"
+            checked={mode === 'remote'}
+            onChange={() => {
+              setMode('remote')
+              setProbe(undefined)
+            }}
+          />
+          连接远程服务器（局域网 / 云端）
+        </label>
+      </div>
+      {mode === 'remote' && (
+        <div className="stack">
+          <label>
+            服务器地址
+            <input
+              type="url"
+              placeholder="例如 http://192.168.1.10:3000"
+              value={remoteUrl}
+              onChange={(e) => {
+                setRemoteUrl(e.target.value)
+                setProbe(undefined)
+              }}
+            />
+          </label>
+          <div className="row wrap">
+            <button type="button" className="btn" disabled={testing || !remoteUrl.trim()} onClick={probeServer}>
+              {testing ? '测试中…' : '测试连接'}
+            </button>
+            <button type="button" className="primary" disabled={!remoteUrl.trim() || !changed} onClick={apply}>
+              保存并切换
+            </button>
+          </div>
+          {probe && (
+            <small className={probe.ok ? 'correct' : 'danger'} role="status">
+              {probe.text}
+            </small>
+          )}
+        </div>
+      )}
+      {mode !== 'remote' && changed && (
+        <div>
+          <button type="button" className="primary" onClick={apply}>
+            保存并切换数据源
+          </button>
+        </div>
+      )}
+    </section>
+  )
+}
 export default function SettingsPage({ protectedApp }: { protectedApp: boolean }) {
   const { settings, saving, saveSettings } = useCourse()
   const [file, pick] = useState<File>()
   const [confirm, ask] = useState(false)
   const { busy, run } = useAction()
   const [restored] = useState(() => sessionStorage.getItem('backup-restored'))
+  const transport = getTransportConfig()
   useEffect(() => {
     sessionStorage.removeItem('backup-restored')
   }, [])
@@ -136,9 +269,12 @@ export default function SettingsPage({ protectedApp }: { protectedApp: boolean }
           </label>
         </div>
       </section>
-      <section className="card">
-        <Network />
-      </section>
+      <DataSource />
+      {transport.mode !== 'offline' && (
+        <section className="card">
+          <Network />
+        </section>
+      )}
       <section className="card stack">
         <div className="spread wrap">
           <h2>数据备份与恢复</h2>
@@ -177,31 +313,33 @@ export default function SettingsPage({ protectedApp }: { protectedApp: boolean }
           </button>
         </div>
       </section>
-      <section className="card stack">
-        <h2>公网访问保护</h2>
-        {protectedApp ? (
-          <div className="spread">
-            <span className="correct">APP_PASSWORD 已开启</span>
-            <button
-              className="btn"
-              disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  await api.logout()
-                  window.dispatchEvent(new Event('locked'))
-                })
-              }
-            >
-              退出登录
-            </button>
-          </div>
-        ) : (
-          <p>
-            APP_PASSWORD 未开启。请在启动服务前将环境变量 APP_PASSWORD
-            设为强口令，然后重启服务。公网访问请同时启用 HTTPS 并限制图片访问。
-          </p>
-        )}
-      </section>
+      {transport.mode !== 'offline' && (
+        <section className="card stack">
+          <h2>公网访问保护</h2>
+          {protectedApp ? (
+            <div className="spread">
+              <span className="correct">APP_PASSWORD 已开启</span>
+              <button
+                className="btn"
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    await api.logout()
+                    window.dispatchEvent(new Event('locked'))
+                  })
+                }
+              >
+                退出登录
+              </button>
+            </div>
+          ) : (
+            <p>
+              APP_PASSWORD 未开启。请在启动服务前将环境变量 APP_PASSWORD
+              设为强口令，然后重启服务。公网访问请同时启用 HTTPS 并限制图片访问。
+            </p>
+          )}
+        </section>
+      )}
       {confirm && file && (
         <Modal
           title="确认覆盖当前数据？"

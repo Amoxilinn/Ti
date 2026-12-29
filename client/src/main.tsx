@@ -88,3 +88,13 @@ createRoot(document.getElementById('root')!).render(
     <Toast />
   </BrowserRouter>,
 )
+
+if (
+  'serviceWorker' in navigator &&
+  import.meta.env.PROD &&
+  !(window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
+) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {})
+  })
+}

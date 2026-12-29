@@ -8,7 +8,7 @@ import { visit, SKIP } from 'unist-util-visit'
 import type { Root, ElementContent, Element } from 'hast'
 import { Check, Copy, ZoomIn, ZoomOut } from 'lucide-react'
 import { Modal } from '../common/ui'
-import { toast } from '../../api'
+import { resolveAssetUrl, toast } from '../../api'
 import 'katex/dist/katex.min.css'
 import '../../styles/reading.css'
 
@@ -112,6 +112,7 @@ function Picture({ src, alt }: { src?: string; alt?: string }) {
   const [zoom, set] = useState(0)
   const images = useContext(PreviewImages)
   if (src && Object.hasOwn(images, src)) src = images[src]
+  else src = resolveAssetUrl(src)
   return (
     <>
       <img
