@@ -1,0 +1,20 @@
+{
+  "name": "@yanti/server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@yanti/shared": "*",
+    "hono": "^4",
+    "@hono/node-server": "^1",
+    "better-sqlite3": "^12",
+    "adm-zip": "^0.5",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7",
+    "@types/adm-zip": "^0.5"
+  }
+}

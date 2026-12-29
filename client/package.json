@@ -1,0 +1,23 @@
+{
+  "name": "@yanti/client",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc && vite build"
+  },
+  "dependencies": {
+    "@yanti/shared": "*",
+    "react": "^19",
+    "react-dom": "^19",
+    "lucide-react": "^0.577.0",
+    "react-router-dom": "^7"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^5",
+    "vite": "^7",
+    "tailwindcss": "^4",
+    "@tailwindcss/vite": "^4"
+  }
+}
