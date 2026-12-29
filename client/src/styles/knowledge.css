@@ -59,8 +59,11 @@
   margin: auto;
   gap: 22px;
 }
-.article h1 {
+.article .recall-title,
+.recall-title {
   font-size: 22px;
+  line-height: 1.35;
+  font-weight: 650;
 }
 .rating {
   display: grid;

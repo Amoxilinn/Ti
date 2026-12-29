@@ -16,6 +16,17 @@ export const typeNames: Record<QuestionType, string> = {
 export const masteryNames = { unlearned: '未学', fuzzy: '模糊', mastered: '已掌握' }
 export const percent = (n: number) => Math.round(n * 100) + '%'
 export const score = (n: number) => Number(n.toFixed(2))
+export function plainPreview(md: string) {
+  return md
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, (_, alt: string) =>
+      alt.trim() ? `[图: ${alt.trim()}]` : '[图]',
+    )
+    .replace(/\{\{([\s\S]*?)\}\}/g, '$1')
+    .replace(/```[\s\S]*?```/g, '[代码]')
+    .replace(/[`*_#>-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
 export const dateTime = (s: string) =>
   new Date(s).toLocaleString('zh-CN', {
     month: 'numeric',
@@ -146,7 +157,7 @@ export function useStart() {
     start: (body: Start) =>
       run(async () => {
         const session = await api.sessions.create(body)
-        navigate('/session/' + session.id)
+        navigate((session.mode === 'exam' ? '/exam/' : '/session/') + session.id)
       }),
   }
 }

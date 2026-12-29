@@ -6,20 +6,14 @@ import { Toast, useAction, useLoad } from './components/common/ui'
 import { Brand, Shell, useCourse } from './components/layout/Shell'
 import { DashboardPage } from './pages/DashboardPage'
 import './styles/base.css'
+import './styles/workspace.css'
 const KnowledgePage = lazy(() => import('./pages/KnowledgePage'))
 const PracticeHubPage = lazy(() => import('./pages/PracticeHubPage'))
 const PracticeSessionPage = lazy(() => import('./pages/PracticeSessionPage'))
-function Reserved({ title }: { title: string }) {
-  return (
-    <section className="card stack">
-      <h1>{title}</h1>
-      <p>此功能将在 Phase 3 开放。</p>
-      <Link className="link" to="/practice">
-        返回题库
-      </Link>
-    </section>
-  )
-}
+const MockExamPage = lazy(() => import('./pages/MockExamPage'))
+const ImportManagePage = lazy(() => import('./pages/ImportManagePage'))
+const SettingsPage = lazy(() => import('./pages/SettingsPage'))
+const WrongBookPage = lazy(() => import('./pages/WrongBookPage'))
 function CoursePage({ knowledge = false }: { knowledge?: boolean }) {
   const { subjectId } = useCourse()
   if (!subjectId)
@@ -78,10 +72,10 @@ function App() {
           <Route path="knowledge" element={<CoursePage knowledge />} />
           <Route path="practice" element={<CoursePage />} />
           <Route path="session/:id" element={<Session />} />
-          <Route path="exam/:id?" element={<Reserved title="模拟考试" />} />
-          <Route path="wrong" element={<Reserved title="错题本" />} />
-          <Route path="import" element={<Reserved title="导入管理" />} />
-          <Route path="settings" element={<Reserved title="设置" />} />
+          <Route path="exam/:id" element={<MockExamPage />} />
+          <Route path="wrong" element={<WrongBookPage />} />
+          <Route path="import" element={<ImportManagePage />} />
+          <Route path="settings" element={<SettingsPage protectedApp={data.passwordRequired} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

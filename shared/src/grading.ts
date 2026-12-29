@@ -8,7 +8,9 @@ type Options = Assessment & {
   corrections?: (boolean | null)[]
 }
 export function gradeScore(earned: number, maxScore: number): Grade {
-  const earnedScore = Math.max(0, Math.min(earned, maxScore))
+  // Scaling a checklist to a new paper weight can leave a tiny rounding gap.
+  const earnedScore =
+    Math.abs(earned - maxScore) <= maxScore * 1e-12 ? maxScore : Math.max(0, Math.min(earned, maxScore))
   return {
     maxScore,
     earnedScore,

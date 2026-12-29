@@ -50,6 +50,8 @@ type ImportBody =
 type Imported = {
   subjectId: string
   inserted: number
+  addedChapters: number
+  addedKnowledge: number
   skipped: number
   overwritten: number
   questionIds: string[]
@@ -178,10 +180,12 @@ export const api = {
     answer: (id: string, b: AnswerInput) => request<SessionDetail>('sessions/' + id + '/answer', b),
     grade: (id: string, b: SubjectiveInput) =>
       request<SessionDetail>('sessions/' + id + '/grade-subjective', b),
-    submit: (id: string) => request<SessionDetail>('sessions/' + id + '/submit', {}),
+    submit: (id: string, assessOnPaper = false) =>
+      request<SessionDetail>('sessions/' + id + '/submit', { assessOnPaper }),
   },
   upload: (file: File) => request<{ url: string; filename: string }>('uploads/image', fileBody(file)),
-  preview: (body: ImportBody) => request<ImportPreview>('import/preview', body),
+  preview: (body: ImportBody) =>
+    request<ImportPreview & { images?: Record<string, string> }>('import/preview', body),
   commit: (body: ImportBody) => request<Imported>('import/commit', body),
   backup: () => request<Blob>('backup/export'),
   restore: (file: File) => request<Ok>('backup/restore', fileBody(file)),

@@ -1,0 +1,255 @@
+import { test, expect } from '@playwright/test'
+import jsQR from 'jsqr'
+import Zip from 'adm-zip'
+
+test('组卷、考试、自评、错题、导入、扫码与恢复', async ({ page, isMobile }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const check = async (name: string) => {
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      name,
+    ).toBe(true)
+    if (process.env.CAPTURE) await page.screenshot({ path: info.outputPath(name + '.png') })
+  }
+  const name = '全卷练习 ' + info.project.name
+  await page.goto('/practice')
+  await button('新建模拟卷').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('试卷名称').fill(name)
+  await dialog.getByLabel('时长').fill('8')
+  await expect(dialog.getByRole('checkbox').first()).toBeVisible()
+  for (const box of (await dialog.getByRole('checkbox').all()).slice(0, 6)) await box.check()
+  await dialog.getByLabel('卷面分值').nth(4).fill('10')
+  await check('builder')
+  await button('保存试卷').click()
+  await page
+    .locator('.entry')
+    .filter({ hasText: name })
+    .getByRole('button', { name: '开始模拟考' })
+    .click()
+  await expect(page.locator('time.important')).toBeVisible()
+  await button('标记疑难').click()
+  await page.locator('.option').nth(1).click()
+  await expect(page.getByText('已自动保存')).toBeVisible()
+  await page.reload()
+  await expect(page.locator('.picked')).toHaveCount(1)
+  await expect(button('取消标记')).toBeVisible()
+  await check('exam')
+  await button('下一题').click()
+  await page.locator('.option').first().click()
+  await button('下一题').click()
+  await page.locator('.option').nth(1).click()
+  await button('下一题').click()
+  await page.getByLabel('第 1 空').fill('64')
+  await page.getByLabel('第 2 空').fill('62')
+  await button('下一题').click()
+  await page.getByLabel('我的作答').fill('第一次 SYN')
+  if (isMobile) await button('答题卡').click()
+  else {
+    await button('收起答题卡').click()
+    await button('展开答题卡').click()
+  }
+  await page.getByRole('button', { name: /第 6 题，未答/ }).click()
+  await expect(page.locator('.material')).toBeVisible()
+  await button('标记疑难整题').click()
+  if (isMobile) {
+    await page.getByRole('button', { name: /共享材料.*收起/ }).click()
+    await expect(page.locator('.material-content')).toBeHidden()
+  }
+  await page.locator('.option').first().click()
+  await expect(page.locator('.solution')).toHaveCount(0)
+  await expect(page.getByText('CIDR 地址与对齐正确')).toHaveCount(0)
+  await check('material')
+  await button('交卷').click()
+  await expect(dialog).toContainText('还有 1 题')
+  await button('确认交卷').click()
+  await expect(page.getByLabel('我的作答')).toHaveValue('第一次 SYN')
+  await page.getByRole('checkbox').first().check()
+  await expect(page.locator('output')).toHaveText('2 / 10 分')
+  await check('grading')
+  await button('确认得分').click()
+  await expect(page.getByText(/未输入文字/)).toBeVisible()
+  await page.getByLabel('直接填分').fill('6')
+  await button('提交分数').click()
+  await expect(page.getByText('薄弱知识点')).toBeVisible()
+  await expect(page.locator('.result b')).toHaveText('41')
+  await button('仅错题与未满分题').click()
+  await expect(page.locator('.report .question')).toHaveCount(5)
+  await check('report')
+  await page.getByRole('link', { name: '返回题库' }).click()
+  await page.getByRole('link', { name: '错题本' }).click()
+  await expect(button('重刷当前筛选错题')).toBeVisible()
+  await page.getByLabel('题型').selectOption('composite')
+  await expect(page.getByText(/企业获得/)).toBeVisible()
+  await button('展开答案与笔记').click()
+  await page.getByLabel('个人错题笔记').first().fill('复习子网掩码')
+  await button('保存笔记').first().click()
+  await expect(page.getByText('笔记已保存')).toBeVisible()
+  await check('book')
+  await button('整题移出错题本').click()
+  await expect(page.locator('.book-item')).toHaveCount(0)
+  await page.getByRole('link', { name: '导入管理' }).click()
+  await page.getByLabel('导入文本').fill('{"questions":[')
+  await button('预览校验').click()
+  await expect(button('确认入库')).toBeDisabled()
+  const doc =
+    '---\nsubject: 计算机网络\nkind: knowledge\n---\n## 专项记忆\n{{公式}} $x^2$\n\n![示意图](./images/a.svg)'
+  const zip = new Zip()
+  zip.addFile('notes.md', Buffer.from(doc))
+  zip.addFile(
+    'images/a.svg',
+    Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle r="10" cx="16" cy="16"/></svg>',
+    ),
+  )
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'notes.zip', mimeType: 'application/zip', buffer: zip.toBuffer() })
+  await button('预览校验').click()
+  await page.getByText('展开富文本抽样预览').click()
+  await expect(page.locator('.katex')).toBeVisible()
+  await expect
+    .poll(() => page.getByAltText('示意图').evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBe(32)
+  await check('preview')
+  await button('确认入库').click()
+  await expect(page.getByText('入库完成')).toBeVisible()
+  await page.getByRole('link', { name: '设置' }).click()
+  await expect(page.getByRole('img', { name: '局域网二维码' })).toBeVisible()
+  await page.getByLabel('主题模式').selectOption('dark')
+  await expect(page.locator('html')).toHaveClass('dark')
+  await page.getByLabel('错题本自动移出').selectOption('3')
+  await expect(page.getByText('自动保存', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('错题本自动移出')).toHaveValue('3')
+  await check('settings')
+  const pixels = await page.getByRole('img', { name: '局域网二维码' }).evaluate(async (svg) => {
+    const image = new Image()
+    const xml = new XMLSerializer().serializeToString(svg)
+    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml)
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 184
+    const context = canvas.getContext('2d')!
+    context.drawImage(image, 0, 0)
+    return Array.from(context.getImageData(0, 0, 184, 184).data)
+  })
+  expect(jsQR.default(new Uint8ClampedArray(pixels), 184, 184)?.data).toBe(
+    await page.getByLabel('局域网地址').inputValue(),
+  )
+  const download = page.waitForEvent('download')
+  await button('导出完整备份（ZIP）').click()
+  const file = await download
+  expect(file.suggestedFilename()).toMatch(/yanti-.*\.zip/)
+  await page.getByLabel('错题本自动移出').selectOption('4')
+  await expect(page.getByText('自动保存', { exact: true })).toBeVisible()
+  await page.getByLabel('选择 ZIP 备份').setInputFiles({
+    name: file.suggestedFilename(),
+    mimeType: 'application/zip',
+    buffer: await (await import('node:fs/promises')).readFile(await file.path()),
+  })
+  await button('从 ZIP 备份恢复').click()
+  await button('确认覆盖并恢复').click()
+  await expect(page.getByText(/已恢复完整备份/)).toBeVisible()
+  await expect(page.getByLabel('错题本自动移出')).toHaveValue('3')
+  await page.getByLabel('主题模式').selectOption('light')
+  await expect(page.getByText('自动保存', { exact: true })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('新建材料题、子题排序、随机组卷并编辑和删除', async ({ page }, info) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await page.goto('/import')
+  await button('题库与科目管理').click()
+  await button('新建题目').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('题型').first().selectOption('composite')
+  await dialog.getByLabel('共享材料').fill('实践材料 ' + info.project.name)
+  await dialog.getByLabel('题型').nth(1).selectOption('judge')
+  await dialog.getByLabel('题干').first().fill('材料判断命题')
+  await button('添加子题').click()
+  await dialog.getByLabel('题型').nth(2).selectOption('subjective')
+  await dialog.getByLabel('题干').last().fill('简述思路')
+  await dialog.getByLabel('参考答案').fill('写出关键步骤')
+  await button('添加踩分点').click()
+  await dialog.getByLabel('评分要点').fill('列出公式')
+  await dialog.getByLabel('踩分点分值').fill('2')
+  await button('上移子题').last().click()
+  await button('保存题目').click()
+  await expect(dialog).toHaveCount(0)
+  const material = page.locator('.manage-row').filter({ hasText: '实践材料' })
+  await material.getByText('编辑').click()
+  await expect(dialog.getByLabel('题干').first()).toHaveValue('简述思路')
+  await dialog.getByLabel('共享材料').fill('实践材料（修订）')
+  await button('保存题目').click()
+  await expect(material).toContainText('修订')
+  await page.getByRole('link', { name: '题库', exact: true }).click()
+  await button('随机组卷').click()
+  await dialog.getByLabel('试卷名称').fill('章节模拟')
+  await dialog.getByLabel(/未分章 · 材料综合题/).fill('1')
+  await button('保存试卷').click()
+  await expect(page.getByText('章节模拟', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: '导入管理' }).click()
+  await button('题库与科目管理').click()
+  const paper = page.locator('.manage-row').filter({ hasText: '章节模拟' })
+  await paper.getByText('编辑').click()
+  await dialog.getByLabel('时长').fill('45')
+  await dialog.getByLabel('多选计分').selectOption('strict')
+  await button('保存试卷').click()
+  await expect(paper).toContainText('45 分钟 · 1 题 · 4 分 · 严格全对')
+  for (const row of [paper, material]) {
+    await row.getByText('删除').click()
+    await button('确认删除').click()
+    await expect(row).toHaveCount(0)
+  }
+})
+
+test('粘贴 JSON 入库后立即开考，筛选重刷并按阈值自动移出', async ({ page }, info) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await page.goto('/settings')
+  await page.getByLabel('错题本自动移出').selectOption('1')
+  await expect(page.getByText('自动保存', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: '导入管理' }).click()
+  await page.context().grantPermissions(['clipboard-write'])
+  await button('AI 转换模板').click()
+  await button('复制模板').first().click()
+  await expect(button('已复制')).toBeVisible()
+  await button('导入内容').click()
+  const title = '独立校验 ' + info.project.name
+  const content = JSON.stringify({
+    subject: { name: title },
+    paper: { title, durationMinutes: 30 },
+    questions: [
+      { type: 'judge', content: '试题甲', answer: true },
+      { type: 'judge', content: '试题乙', answer: true },
+    ],
+  })
+  await page.getByLabel('导入文本').fill(content)
+  await button('预览校验').click()
+  await button('确认入库').click()
+  await button('立即开考').click()
+  await expect(page.getByText('试题甲')).toBeVisible()
+  await button('交卷').click()
+  await button('确认交卷').click()
+  await expect(page.getByText('全卷复盘')).toBeVisible()
+  await page.getByRole('link', { name: '返回题库' }).click()
+  await page.getByRole('link', { name: '错题本', exact: true }).click()
+  await expect(button('错题本 2')).toBeVisible()
+  await page.getByRole('searchbox').fill('试题乙')
+  await expect(page.locator('.book-item')).toHaveCount(1)
+  await button('重刷当前筛选错题').click()
+  await expect(page.locator('.question')).toContainText('试题乙')
+  await page.locator('.option').first().click()
+  if (info.project.name === 'mobile') await page.locator('.operations .primary').click()
+  else await button('提交答案').click()
+  await expect(page.locator('.solution')).toBeVisible()
+  if (info.project.name === 'mobile') await page.locator('.operations .primary').click()
+  else await button('结束练习').click()
+  await button('确认结束').click()
+  await expect(button('回顾本次内容')).toBeVisible()
+  await page.goto('/wrong')
+  await expect(button('错题本 1')).toBeVisible()
+  await expect(page.locator('.book-item')).toContainText('试题甲')
+})

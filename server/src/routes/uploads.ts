@@ -8,7 +8,7 @@ import { HTTPException } from 'hono/http-exception'
 import { ensure, Store } from '../db/connection.js'
 
 export const MB = 1024 * 1024
-const mime: Record<string, string> = {
+export const mime: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Grid3X3, Keyboard, Star } from 'lucide-react'
 import type { KnowledgePoint, Question, SessionDetail } from '@yanti/shared'
 import { api, toast } from '../api'
@@ -77,16 +77,12 @@ function Summary({ session, inspect }: { session: SessionDetail; inspect: () => 
 export default function PracticeSessionPage({ id }: { id: string }) {
   const session = useLoad(async () => {
     const s = await api.sessions.get(id)
-    const points = await api.knowledge.list({ subjectId: s.subjectId ?? undefined })
+    const points =
+      s.mode === 'exam' ? [] : await api.knowledge.list({ subjectId: s.subjectId ?? undefined })
     return { s, points }
   })
   if (!session.data) return session.waiting
-  if (session.data.s.mode === 'exam' && session.data.s.status === 'in_progress')
-    return (
-      <Link className="btn" to={'/exam/' + id}>
-        进入模拟考试
-      </Link>
-    )
+  if (session.data.s.mode === 'exam') return <Navigate replace to={'/exam/' + id} />
   return <Practice initial={session.data.s} knowledge={session.data.points} />
 }
 function Practice({ initial, knowledge }: { initial: SessionDetail; knowledge: KnowledgePoint[] }) {

@@ -72,9 +72,14 @@
 .assessment label .reading {
   font-size: 15px;
 }
-.assessment small {
+.assessment label small {
   flex: none;
   margin-left: auto;
+}
+.assessment > small {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
 }
 .q-tools {
   border-top: 1px solid var(--border);

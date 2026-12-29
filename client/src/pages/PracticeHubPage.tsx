@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useLocation, Link } from 'react-router-dom'
 import { ArrowRight, BookOpen, FileText, History, Plus, Shuffle } from 'lucide-react'
-import { api } from '../api'
+import { PaperBuilder } from '../components/question/PaperBuilder'
+import { api, toast } from '../api'
 import { dateTime, score, typeNames, useLoad, useStart } from '../components/common/ui'
 import { useCourse } from '../components/layout/Shell'
 
@@ -14,7 +15,8 @@ function shuffle(ids: string[]) {
 }
 export default function PracticeHubPage() {
   const { subjectId, subjects, select } = useCourse()
-  const { data, waiting } = useLoad(() =>
+  const [builder, build] = useState<'manual' | 'random'>()
+  const { data, waiting, reload } = useLoad(() =>
     Promise.all([
       api.chapters.list(subjectId),
       api.questions.list({ subjectId }),
@@ -176,16 +178,28 @@ export default function PracticeHubPage() {
             模拟卷
           </h2>
           <div className="row gap-4">
-            <Link to="/exam/new" className="link">
+            <button onClick={() => build('manual')} className="link">
               <Plus />
-              新建
-            </Link>
-            <Link to="/exam/random" className="link">
+              新建模拟卷
+            </button>
+            <button onClick={() => build('random')} className="link">
               <Shuffle />
               随机组卷
-            </Link>
+            </button>
           </div>
         </div>
+        {builder && (
+          <PaperBuilder
+            random={builder === 'random'}
+            close={() => build(undefined)}
+            saved={(p) => {
+              build(undefined)
+              if (subjectId !== p.subjectId) select(p.subjectId)
+              else reload()
+              toast('已保存试卷 · ' + p.title)
+            }}
+          />
+        )}
         {papers.map((p) => (
           <div className="entry spread wrap" key={p.id}>
             <div>
@@ -194,9 +208,13 @@ export default function PracticeHubPage() {
                 {score(p.totalScore)} 分　{p.questions.length} 题　{p.durationMinutes} 分钟
               </small>
             </div>
-            <Link className="btn" to={'/exam/' + p.id}>
-              开始模拟考
-            </Link>
+            <button
+              className="btn"
+              disabled={busy || !p.questions.length}
+              onClick={() => start({ mode: 'exam', paperId: p.id })}
+            >
+              {p.questions.length ? '开始模拟考' : '试卷无题目'}
+            </button>
           </div>
         ))}
         {!papers.length && <small>本科目还没有模拟卷。</small>}
@@ -225,10 +243,7 @@ export default function PracticeHubPage() {
                   ' · ' + Math.floor(s.durationSeconds / 60) + ' 分 ' + (s.durationSeconds % 60) + ' 秒'}
               </small>
             </div>
-            <Link
-              className="link"
-              to={s.mode === 'exam' && s.status === 'in_progress' ? '/exam/' + s.id : '/session/' + s.id}
-            >
+            <Link className="link" to={s.mode === 'exam' ? '/exam/' + s.id : '/session/' + s.id}>
               {s.status === 'submitted' ? '查看报告' : s.status === 'grading' ? '继续自评' : '继续'}
               <ArrowRight />
             </Link>

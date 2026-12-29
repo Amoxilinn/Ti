@@ -11,7 +11,7 @@ import {
 } from '@yanti/shared'
 import { Store, ensure } from '../db/connection.js'
 import { question, saveKnowledge, savePaper, saveQuestion } from '../db/catalog.js'
-import { fileData, imageName, MB, unzip } from './uploads.js'
+import { fileData, imageName, MB, mime, unzip } from './uploads.js'
 const options = z.object({
   subjectId: z.string().min(1).optional(),
   duplicateStrategy: z.enum(['skip', 'overwrite']).default('skip'),
@@ -91,11 +91,11 @@ function target(s: Store, p: ImportPreview, subjectId?: string) {
       q.duplicate = true
       p.warnings.push({ field: 'questions.' + i, message: '科目内已有相同题目' })
     }
-    for (const item of [q, ...q.subQuestions])
+    for (const [j, item] of [q, ...q.subQuestions].entries())
       for (const title of item.knowledgeTitles)
         if (!titles.has(title))
           p.warnings.push({
-            field: 'questions.' + i + '.knowledgeTitles',
+            field: 'questions.' + i + (j ? '.subQuestions.' + (j - 1) : '') + '.knowledgeTitles',
             message: '未匹配知识点 ' + title,
           })
   })
@@ -121,6 +121,8 @@ export function commit(
     subjectId,
   ))
     knowledge.set(row.title, row.id)
+  const beforeChapters = chapters.size,
+    beforeKnowledge = knowledge.size
   function chapter(title?: string, sortOrder = chapters.size, description = '') {
     if (!title) return null
     if (!chapters.has(title))
@@ -184,6 +186,8 @@ export function commit(
   return {
     subjectId,
     inserted,
+    addedChapters: chapters.size - beforeChapters,
+    addedKnowledge: knowledge.size - beforeKnowledge,
     skipped,
     overwritten,
     questionIds: [...unique.values()].map((v) => v.questionId),
@@ -196,7 +200,16 @@ export function imports(app: Hono, s: Store) {
     app.post('/api/import/' + action, async (c) => {
       const { preview, files, subjectId, duplicateStrategy } = await read(c)
       const id = target(s, preview, subjectId)
-      if (action === 'preview') return c.json(preview)
+      if (action === 'preview') {
+        // Keep the canonical paths for hashing. Preview image bytes never touch disk.
+        const images = Object.fromEntries(
+          [...files].map(([name, bytes]) => [
+            '/uploads/' + name,
+            'data:' + mime[extname(name)] + ';base64,' + bytes.toString('base64'),
+          ]),
+        )
+        return c.json({ ...preview, images })
+      }
       if (preview.errors.length) return c.json(preview, 400)
       const created: string[] = []
       try {

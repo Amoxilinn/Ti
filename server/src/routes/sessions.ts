@@ -84,7 +84,9 @@ function create(s: Store, input: z.infer<typeof sessionInput>) {
   // Freeze paper weights, including proportional child weights.
   preset?.questions.forEach(({ score }, i) => {
     const q = questions[i]!
-    for (const child of q.subQuestions) child.defaultScore *= score / q.defaultScore
+    const ratio = score / q.defaultScore
+    for (const child of q.subQuestions) child.defaultScore *= ratio
+    for (const item of leaves(q)) for (const point of item.scoringPoints) point.score *= ratio
     q.defaultScore = score
   })
   const id = crypto.randomUUID()
@@ -164,6 +166,7 @@ function view(s: Store, id: string) {
   }
   return {
     ...e,
+    serverTime: blind ? now() : undefined,
     config,
     knowledgePoints,
     questions: questions.map((q) => ({ ...visible(q), subQuestions: q.subQuestions.map(visible) })),
@@ -259,7 +262,7 @@ function settle(s: Store, e: Exam) {
   const report = { weakChapters: weak(chapters), weakKnowledgePoints: weak(knowledge) }
   s.write('exam_sessions', { status: 'submitted', earnedScore, config: { ...e.config, report } }, e.id)
 }
-function submit(s: Store, e: Exam) {
+function submit(s: Store, e: Exam, assessOnPaper: boolean) {
   ensure(e.status === 'in_progress', '已经交卷', 409)
   const elapsed = Math.max(0, Math.floor((Date.now() - Date.parse(e.startedAt)) / 1000))
   const durationSeconds =
@@ -277,7 +280,8 @@ function submit(s: Store, e: Exam) {
     for (const q of e.config.questions.flatMap(leaves)) {
       const answer = byId.get(q.id)?.userAnswer ?? null
       const grade =
-        answer === null || (typeof answer === 'string' && !answer.trim())
+        !(assessOnPaper && q.type === 'subjective') &&
+        (answer === null || (typeof answer === 'string' && !answer.trim()))
           ? { result: 'wrong' as const, earnedScore: 0, maxScore: q.defaultScore }
           : gradeQuestion(q, answer, e.config)
       record(s, e, q, answer, grade)
@@ -357,9 +361,12 @@ export function sessions(app: Hono, s: Store) {
     })
     return c.json(view(s, e.id))
   })
-  app.post('/api/sessions/:id/submit', (c) => {
+  app.post('/api/sessions/:id/submit', async (c) => {
+    const { assessOnPaper } = z
+      .object({ assessOnPaper: z.boolean().default(false) })
+      .parse(JSON.parse((await c.req.text()) || '{}'))
     const e = s.get<Exam>('exam_sessions', c.req.param('id'))
-    s.transaction(() => submit(s, e))
+    s.transaction(() => submit(s, e, assessOnPaper))
     return c.json(view(s, e.id))
   })
   app.post('/api/sessions/:id/grade-subjective', async (c) => {

@@ -20,8 +20,10 @@ export function selectOption(q: Item, current: Draft | undefined, key: string | 
   const selected = Array.isArray(current) ? current : []
   return selected.includes(String(key)) ? selected.filter((v) => v !== key) : [...selected, String(key)]
 }
-function display(answer: Item['answer']) {
+export function display(answer: Item['answer']) {
   if (typeof answer === 'boolean') return answer ? '正确' : '错误'
+  if (Array.isArray(answer) && !answer.some((v) => (typeof v === 'string' ? v.trim() : v.length)))
+    return '未作答'
   if (Array.isArray(answer))
     return answer.map((v) => (Array.isArray(v) ? v.join(' 或 ') : v)).join('　/　')
   return answer || '未作答'
@@ -63,7 +65,7 @@ function AssessmentPanel({
                 }
               />
               <RichContent content={p.text} />
-              <small>+{p.score} 分</small>
+              <small>+{score(p.score)} 分</small>
             </label>
           ))}
           <button
@@ -89,6 +91,29 @@ function AssessmentPanel({
           </button>
         ))}
       </div>
+      <form
+        className="row wrap"
+        onSubmit={(e) => {
+          e.preventDefault()
+          onGrade({ score: Number(new FormData(e.currentTarget).get('score')) })
+        }}
+      >
+        <label className="flex-1">
+          直接填分
+          <input
+            name="score"
+            required
+            type="number"
+            min={0}
+            max={q.defaultScore}
+            step="any"
+            placeholder={'满分 ' + score(q.defaultScore)}
+          />
+        </label>
+        <button className="btn self-end" disabled={busy}>
+          提交分数
+        </button>
+      </form>
     </div>
   )
 }
@@ -187,7 +212,7 @@ export function QuestionCard({
             <label key={i}>
               第 {i + 1} 空
               <input
-                readOnly={(!!attempt && !exam) || readOnly}
+                readOnly={(!!attempt && !exam) || readOnly || (exam && busy)}
                 value={Array.isArray(value) ? (value[i] ?? '') : ''}
                 onChange={(e) => {
                   const next = Array.from({ length: blanks }, (_, j) =>
@@ -201,27 +226,43 @@ export function QuestionCard({
           ))}
         </div>
       )}
-      {subjective && (!readOnly || attempt) && (
+      {subjective && attempt && !readOnly && <h3>我的作答</h3>}
+      {subjective && !readOnly && (
         <textarea
           rows={4}
           aria-label="我的作答"
-          placeholder="写下你的回答，或直接核对参考答案"
+          placeholder={
+            exam
+              ? '写下你的回答，纸上作答可留空'
+              : attempt
+                ? '请对照纸上作答自评'
+                : '写下你的回答，或直接核对参考答案'
+          }
           value={typeof value === 'string' ? value : ''}
-          readOnly={(!!attempt && !exam) || readOnly}
+          readOnly={(!!attempt && !exam) || readOnly || (exam && busy)}
           onChange={(e) => change(e.target.value)}
         />
       )}
-      {!readOnly && (!attempt || exam) && (
+      {subjective && attempt && !exam && !readOnly && !attempt.userAnswer && (
+        <small>未输入文字，请核对纸上作答。未作答请选择「不会」。</small>
+      )}
+      {!readOnly && !attempt && !exam && (
         <button
           className="primary self-start submit-answer"
           disabled={!canSubmit || busy}
           onClick={() => answer({ questionId: q.id, answer: draft ?? '' })}
         >
-          {exam ? '保存答案' : subjective ? '核对答案' : '提交答案'}
+          {subjective ? '核对答案' : '提交答案'}
         </button>
       )}
       {revealed && (
         <section className="solution stack">
+          {readOnly && attempt && (
+            <div>
+              <h3>我的作答</h3>
+              {display(attempt.userAnswer)}
+            </div>
+          )}
           <div>
             <h3>{subjective ? '参考答案' : '正确答案'}</h3>
             <RichContent content={display(q.answer)} />
@@ -251,6 +292,23 @@ export function QuestionCard({
               busy={busy}
             />
           )}
+          {subjective && attempt && readOnly && (
+            <>
+              {attempt.selfRating && (
+                <p>
+                  自评 ·{' '}
+                  {{ unknown: '不会', partial: '部分掌握', mastered: '完全掌握' }[attempt.selfRating]}
+                </p>
+              )}
+              {q.scoringPoints?.map((p) => (
+                <label key={p.id}>
+                  <input type="checkbox" disabled checked={attempt.checkedPoints.includes(p.id)} />
+                  <RichContent content={p.text} />
+                  <small>{score(p.score)} 分</small>
+                </label>
+              ))}
+            </>
+          )}
           {q.explanation && (
             <div>
               <h3>解析</h3>
@@ -261,5 +319,25 @@ export function QuestionCard({
       )}
       {tools}
     </article>
+  )
+}
+
+export function ReviewCard({
+  question,
+  attempt,
+  tools,
+  index,
+}: Pick<CardProps, 'question' | 'attempt' | 'tools' | 'index'>) {
+  return (
+    <QuestionCard
+      question={question}
+      attempt={attempt}
+      tools={tools}
+      index={index}
+      readOnly
+      change={() => {}}
+      answer={() => {}}
+      grade={() => {}}
+    />
   )
 }

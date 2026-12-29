@@ -66,7 +66,7 @@ export function Recall({
           </button>
         </div>
       </div>
-      <h1>{point.title}</h1>
+      <h2 className="recall-title">{point.title}</h2>
       <RichContent content={point.content} clozeMode={mask ? 'recite' : 'study'} revealAll={show} />
       {onReview && (
         <div className="stack">

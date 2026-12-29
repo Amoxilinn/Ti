@@ -15,6 +15,9 @@ export function MarkdownEditor({
   rows?: number
   label?: string
 }) {
+  // An image upload may finish after other fields in the parent have changed.
+  const latestChange = useRef(onChange)
+  latestChange.current = onChange
   const [preview, set] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null),
     picker = useRef<HTMLInputElement>(null)
@@ -23,7 +26,7 @@ export function MarkdownEditor({
     const el = area.current!
     const start = el.selectionStart
     el.setRangeText(text, start, el.selectionEnd, 'end')
-    onChange(el.value)
+    latestChange.current(el.value)
     el.focus()
     if (select) el.setSelectionRange(start + 2, start + text.length - 2)
   }

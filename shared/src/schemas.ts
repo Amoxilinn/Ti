@@ -248,6 +248,7 @@ const visibleItem = item.extend({
   scoringPoints: z.array(pointSchema.required()).optional(),
 })
 export const sessionDetailSchema = sessionSchema.extend({
+  serverTime: z.iso.datetime().optional(),
   questions: z.array(visibleItem.extend({ subQuestions: z.array(visibleItem) })),
   knowledgePoints: z.array(knowledgeSchema).optional(),
   attempts: z.array(attemptSchema),

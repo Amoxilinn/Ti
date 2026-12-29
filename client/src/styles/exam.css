@@ -1,0 +1,141 @@
+.exam-header {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  z-index: 7;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.exam-header .row {
+  flex: none;
+  gap: 18px;
+}
+.exam-header time {
+  font: 600 19px/1.3 var(--mono);
+}
+.exam-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(205px, 18vw, 262px);
+  gap: 20px;
+  align-items: start;
+}
+.exam-body.folded {
+  grid-template-columns: minmax(0, 1fr);
+}
+.exam-body .sheet {
+  position: sticky;
+  top: 82px;
+  max-height: calc(100dvh - 100px);
+  overflow: auto;
+  padding: 18px;
+}
+.answer-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+}
+.answer-grid button,
+.answer-grid + small i {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+.answer-grid + small i {
+  height: 13px;
+  width: 13px;
+  border-radius: 3px;
+}
+.answer-grid .done,
+.answer-grid + small i.done {
+  background: var(--tint);
+  color: var(--accent);
+  border-color: var(--tint);
+}
+.answer-grid button[aria-current] {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  font-weight: 600;
+}
+.answer-grid svg.lucide {
+  position: absolute;
+  right: 1px;
+  top: 1px;
+  color: var(--ochre);
+  width: 10px;
+  height: 10px;
+  fill: currentColor;
+}
+.exam .material,
+.exam .children {
+  height: calc(100dvh - 250px);
+  min-height: 320px;
+}
+.report {
+  max-width: 960px;
+}
+.result {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr 1fr;
+  gap: 16px;
+  align-items: center;
+}
+.result strong {
+  display: block;
+  font-size: 24px;
+  font-weight: 500;
+}
+.result b {
+  color: var(--accent);
+  font-size: 40px;
+  line-height: 1.2;
+}
+.weakness progress {
+  display: block;
+  margin-top: 6px;
+  width: 100%;
+  height: 5px;
+  appearance: none;
+  background: var(--subtle);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.weakness progress::-webkit-progress-bar {
+  background: var(--subtle);
+}
+.weakness progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.weakness progress::-moz-progress-bar {
+  background: var(--accent);
+}
+@media (max-width: 1023px) {
+  .exam-body {
+    display: block;
+  }
+  .exam .children,
+  .exam .material {
+    height: auto;
+    min-height: 0;
+  }
+  .exam .material {
+    top: 65px;
+  }
+}
+@media (max-width: 620px) {
+  .exam-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .exam-header .row {
+    justify-content: space-between;
+  }
+  .exam .material {
+    top: 94px;
+  }
+  .result {
+    grid-template-columns: 1fr 1fr;
+  }
+  .result strong {
+    font-size: 20px;
+  }
+}

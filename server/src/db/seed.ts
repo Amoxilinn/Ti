@@ -16,7 +16,8 @@ ${['100', '50', '20']
   .map(
     (size, i) => `<g transform="translate(${142 + i * 258},196)">
 <rect x="-110" width="220" height="80" rx="8" fill="#fff" stroke="#c9c6bf"/>
-<text y="-14" font-size="15" fill="#5f5c54">G0/${i}</text>
+<rect x="-28" y="-33" width="56" height="22" rx="4" fill="#f7f6f2" stroke="#e4e0d8" stroke-width="1"/>
+<text y="-17" font-size="14" font-weight="500" fill="#5f5c54">G0/${i}</text>
 <text y="32" font-size="20" font-weight="600" fill="#1f4e68">LAN ${'ABC'[i]}</text>
 <text y="59" font-size="17" fill="#1c1b18">${size} hosts</text></g>`,
   )

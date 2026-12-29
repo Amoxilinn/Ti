@@ -107,8 +107,11 @@ function CodeBlock({ children, node }: { children?: ReactNode; node?: Element })
     </div>
   )
 }
+export const PreviewImages = createContext<Record<string, string>>({})
 function Picture({ src, alt }: { src?: string; alt?: string }) {
   const [zoom, set] = useState(0)
+  const images = useContext(PreviewImages)
+  if (src && Object.hasOwn(images, src)) src = images[src]
   return (
     <>
       <img

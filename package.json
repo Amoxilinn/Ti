@@ -15,12 +15,15 @@
     "build": "npm run build -w shared && npm run build -w client && npm run build -w server",
     "start": "node server/dist/index.js",
     "test": "vitest run",
-    "typecheck": "tsc -p shared --noEmit && tsc -p server --noEmit && tsc -p client && tsc -p tsconfig.tests.json"
+    "typecheck": "tsc -p shared --noEmit && tsc -p server --noEmit && tsc -p client && tsc -p tsconfig.tests.json",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22",
     "concurrently": "^9",
     "jsdom": "^27.4.0",
+    "jsqr": "^1.4.0",
     "prettier": "^3",
     "tsx": "^4",
     "typescript": "^5.9.3",

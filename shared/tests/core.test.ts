@@ -162,3 +162,17 @@ describe('规范原例与容错', () => {
     expect(p.questions).toHaveLength(6)
   })
 })
+
+it('卷面折算后全勾选不会因浮点误差被记为部分得分', () => {
+  const result = gradeQuestion(
+    {
+      type: 'subjective',
+      answer: '参考',
+      defaultScore: 1,
+      scoringPoints: Array.from({ length: 10 }, () => ({ text: '步骤', score: 0.1 })),
+    },
+    null,
+    { checkedPoints: Array.from({ length: 10 }, (_, i) => String(i + 1)) },
+  )
+  expect(result).toMatchObject({ result: 'correct', earnedScore: 1 })
+})

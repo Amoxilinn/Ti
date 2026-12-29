@@ -179,6 +179,7 @@ it.each(['json', 'md'])('上传文档与带图 ZIP %s，预览无写入，入库
   const upload = () => file('test.zip', zip.toBuffer())
   const p = await api('import/preview', upload())
   expect(p.errors).toEqual([])
+  expect(Object.values(p.images)).toEqual(['data:image/png;base64,' + png.toString('base64')])
   expect(readdirSync(app.store.uploads)).toEqual([])
   expect(await api('subjects')).toEqual([])
   expect((await api('import/commit', upload())).inserted).toBe(1)
@@ -199,7 +200,7 @@ it('按规范原文导入含子题、知识点、整卷的 JSON 和 Markdown 笔
   expect(result.inserted).toBe(6)
   expect((await api('papers/' + result.paperId)).questions).toHaveLength(6)
   expect((await api('questions'))[5].subQuestions[1].scoringPoints).toHaveLength(3)
-  await api('import/commit', { format: 'markdown', content: notes })
+  expect((await api('import/commit', { format: 'markdown', content: notes })).addedKnowledge).toBe(1)
   expect(await api('knowledge')).toHaveLength(2)
 })
 it('模拟考暂存、交卷、两次自评、薄弱分析、错题连续答对退出与成绩趋势', async () => {
@@ -489,4 +490,42 @@ it('练习提前结束后自评只结算已答主观题，独立题和整道材�
   const after: Question[] = await api('questions')
   expect(after.filter((v) => v.id !== q.id)).toEqual(qs.filter((v) => v.id !== q.id))
   expect((await api('dashboard/summary')).subjects[0].attemptCount).toBe(1)
+})
+it('纸上作答进入自评，试卷改分等比例换算独立和材料子题的踩分点', async () => {
+  setup(true)
+  const [p] = await api('papers')
+  const qs = questionSchema.array().parse(await api('questions'))
+  const solo = qs.find((q) => q.type === 'subjective')!,
+    root = qs.find((q) => q.type === 'composite')!
+  await api(
+    'papers/' + p.id,
+    {
+      title: '改分试卷',
+      durationMinutes: 30,
+      partialMultipleCredit: false,
+      questions: [
+        { questionId: solo.id, score: 10 },
+        { questionId: root.id, score: 20 },
+      ],
+    },
+    'PATCH',
+  )
+  const s = await api('sessions', { mode: 'exam', paperId: p.id })
+  expect(s.config).toMatchObject({ durationMinutes: 30, multipleChoiceScoring: 'strict' })
+  expect(JSON.stringify(s.questions)).not.toMatch(/"(answer|scoringPoints|explanation|personalNote)":/)
+  const path = 'sessions/' + s.id
+  const result = await api(path + '/submit', { assessOnPaper: true })
+  expect(result.status).toBe('grading')
+  expect(result.questions[0].scoringPoints[0].score).toBe(2)
+  expect(result.questions[1].subQuestions[2].scoringPoints[0].score).toBe(3)
+  await api(path + '/grade-subjective', { questionId: solo.id, checkedPoints: ['1', '2', '3', '4'] })
+  const done = await api(path + '/grade-subjective', { questionId: root.subQuestions[2]!.id, score: 7 })
+  expect(done).toMatchObject({ status: 'submitted', earnedScore: 17, totalScore: 30 })
+  expect((await api('questions/' + solo.id)).scoringPoints[0].score).toBe(4)
+})
+it('自动移出阈值限制在 1 到 5，拒绝无效设置且不影响已保存值', async () => {
+  setup()
+  await api('settings', { wrongBookAutoRemoveStreak: 5 }, 'PATCH')
+  await api('settings', { wrongBookAutoRemoveStreak: 6 }, 'PATCH', 400)
+  expect((await api('settings')).wrongBookAutoRemoveStreak).toBe(5)
 })

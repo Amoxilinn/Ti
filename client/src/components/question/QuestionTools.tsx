@@ -10,7 +10,7 @@ import type { Item } from './QuestionCard'
 type Edit = Partial<Pick<Question, 'personalNote' | 'content' | 'explanation' | 'options'>>
 // Child writes go through the latest parent, preserving sibling IDs and notes.
 let writes = Promise.resolve()
-function save(q: Item, patch: Edit) {
+export function save(q: Item, patch: Edit) {
   const task = writes.then(async () => {
     if (!q.parentId) return api.questions.update(q.id, patch)
     const root = await api.questions.get(q.parentId)

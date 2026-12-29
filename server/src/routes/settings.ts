@@ -1,11 +1,15 @@
 import { networkInterfaces } from 'node:os'
 import type { Hono } from 'hono'
+import { z } from 'zod'
 import { settingsSchema } from '@yanti/shared'
 import type { Store } from '../db/connection.js'
 export function settings(app: Hono, s: Store, port: number) {
   app.get('/api/settings', (c) => c.json(s.settings()))
   app.patch('/api/settings', async (c) => {
-    const body = await c.req.json()
+    const body = z
+      .object({ wrongBookAutoRemoveStreak: z.int().min(1).max(5).optional() })
+      .passthrough()
+      .parse(await c.req.json())
     const next = settingsSchema.parse({ ...s.settings(), ...body })
     s.transaction(() => {
       for (const [k, v] of Object.entries(next))

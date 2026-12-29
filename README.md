@@ -1,35 +1,77 @@
-# 硯题 · Phase 2
+# 硯题
 
-个人期末复习系统。当前支持概览、知识点主动回忆、专项练习、背题速览、今日复习和错题重刷。模拟考试、独立错题本、导入管理和设置页保留 Phase 3 入口。数据结构与导入示例见 [架构规范](docs/ARCHITECTURE.md) 和 [导入规范](docs/IMPORT_SPEC.md)。
+硯题是自托管的个人复习与模拟考试系统。React 界面、Hono 服务和 SQLite 数据库运行在自己的电脑或服务器上。电脑、手机和 iPad 访问同一服务，共用题库、作答记录与学习偏好。
 
-## 本地运行
+## 主要功能
 
-使用 Node.js 22.12+ 和 npm，在仓库根目录执行。
+- **主动回忆**　按科目和章节整理知识点，支持 Markdown、公式、代码、图片、挖空与间隔复习。
+- **练习与考试**　支持单选、多选、判断、填空、主观和材料综合题。可手动选题设分，或按章节与题型随机抽题。考试自动保存，支持答题卡、疑难标记、倒计时交卷和纸上作答自评。
+- **成绩与复盘**　按章节和知识点查看失分、得分率与原题，直接复习或重刷。错题本和收藏夹分别管理，材料题合并展示，支持子题笔记。
+- **内容与设置**　管理科目、题目和试卷，粘贴或上传文件导入。支持暖纸浅色、护眼深色和跟随系统，提供局域网二维码和整库备份。
+
+## 本地启动
+
+使用 Node.js 22.12+（推荐 24）和 npm，在仓库根目录执行。
 
 ```sh
-npm ci
-npm run dev
+npm install && npm run dev
 ```
 
-开发时访问 `http://localhost:5173`，Vite 在后端健康检查通过后启动，代理 `/api` 和 `/uploads`。两端都监听 `0.0.0.0`。局域网设备可使用 Vite 输出的 Network 地址。
+打开 [开发页面](http://localhost:5173)。Vite 在后端就绪后启动，代理 `/api` 和 `/uploads`。首次运行会在空库加载《计算机网络》和一套六题型模拟卷。可在「题库」直接开考，或在「概览」新建科目。
+
+## 生产启动
+
+安装依赖后执行以下命令。构建顺序为 shared、client、server。
+
+```sh
+npm run build && npm run start
+```
+
+打开 [生产页面](http://localhost:3000)。单个 Node 进程提供网页、API 和图片。在「设置 → 局域网同步」选择与手机处于同一 Wi-Fi 的网卡地址，扫码或复制网址。两端都需要能访问该端口，电脑需保持运行。开发模式二维码使用当前 Vite 端口。
+
+| 环境变量 | 用途 |
+| --- | --- |
+| `PORT` | 后端端口，默认 3000 |
+| `DATA_DIR` | 默认 `./data`，存放 `exam.db` 和 `uploads/`。测试可用 `:memory:` 和临时图片目录 |
+| `DISABLE_SEED=1` | 空库启动时不添加示例 |
+| `APP_PASSWORD` | 启用访问口令。签名登录 Cookie 有效期七天，服务重启后需重新登录 |
+
+默认监听所有网卡，未设置口令时可直接访问。口令保护业务 API，静态图片地址仍公开。仅在可信网络使用开发服务器。公网部署请启用 HTTPS，通过反向代理同时限制 `/uploads/` 的访问。
+
+## Docker 部署
+
+先在宿主机环境中设置强口令 `APP_PASSWORD`。容器使用非 root 的 node 用户，确保宿主机的 `data/` 对容器用户可写。
+
+```sh
+docker build -t yanti .
+mkdir -p data
+docker run -d --name yanti --restart unless-stopped \
+  -p 3000:3000 -e APP_PASSWORD \
+  -v "$PWD/data:/app/data" yanti
+```
+
+若 Docker 桥接网络只显示容器内部地址，请在手机浏览器使用宿主机的局域网 IP 和映射端口。更换设备前，在「设置」导出完整 ZIP 备份。恢复会覆盖数据库和全部图片，请先备份当前数据。
+
+## AI 转换与导入
+
+1. 在「导入管理 → AI 转换模板」复制试卷 JSON 或笔记 Markdown 模板，附上允许分享的原始资料交给所选 AI 工具。硯题本身不向模型发送资料。
+2. 核对答案、分值和知识点标题。粘贴原始文本，或选择 `.json`、`.md` 文件。有图片时将一份文档与同级 `images/` 目录打包成 ZIP，正文用 `![图示](./images/a.png)` 引用。
+3. 选择目标科目和重复题策略，点击「预览校验」。修复列出的错误，检查重复题、未匹配知识点和富文本抽样，再确认入库。带 `paper` 的导入可立即开考。
+
+详见[导入格式与完整示例](docs/IMPORT_SPEC.md)和[架构规范](docs/ARCHITECTURE.md)。
+
+## 测试
 
 ```sh
 npm run typecheck
 npm run test
 npm run build
-npm run start
+npx playwright install chromium --only-shell
+npm run test:e2e
+npm audit
 ```
 
-生产环境由一个 Node 进程在 `http://localhost:3000` 提供 API、图片和 SPA。构建依次编译 shared、client 和 server。可选容器部署使用 `docker build -t yanti .` 与 `docker run --rm -p 3000:3000 -v yanti-data:/app/data yanti`。
-
-| 环境变量 | 作用 |
-| --- | --- |
-| `PORT` | 后端端口，默认 3000 |
-| `DATA_DIR` | 默认在根目录的 `data/` 下保存 `exam.db` 与 `uploads/`。传入 `:memory:` 时数据库驻留内存，图片使用临时目录 |
-| `DISABLE_SEED=1` | 禁止启动时加载示例。默认仅在没有科目时加载《计算机网络》和《2026 期末模拟卷 A》 |
-| `APP_PASSWORD` | 默认免登录。设置后，除健康和鉴权外的 API 需要登录，签名 HttpOnly Cookie 有效期七天，进程重启后重新登录。静态图片地址公开，向外网开放时应使用 HTTPS 并限制访问 |
-
-测试使用临时目录，不操作正式库。嵌入时调用 `createApp({ dataDir, disableSeed, password, port })`，用完调用 `app.close()`。示例辅助函数在 `server/src/db/seed.ts`，`loadExample(store)` 新建示例，`resetExample(store, id)` 删除指定同名科目及其学习记录再重建。
+Vitest 使用临时数据库。Playwright 用生产构建在 43821 和 43822 端口启动独立内存服务，以 1440 × 960 和 390 × 844 两种视口检查组卷、考试、自评、复盘、错题、导入、二维码解码和备份恢复。二维码用例需要可用的非回环 IPv4 网卡。设置 `CAPTURE=1` 可保留关键步骤截图。测试不读取或替换正式题库。
 
 ## API 使用约定
 
@@ -44,16 +86,16 @@ npm run start
 
 ## 作答与结算
 
-1. 向 `POST /sessions` 传 `{"mode":"exam","paperId":"…"}`。也可指定 `subjectId`、有序顶层 `questionIds`，或用 `config` 的 `random`、`limit`、`durationMinutes`、`chapterId`、`type`、`difficulty`、`knowledgeId`、`favorite`、`tag` 组卷。试卷固定多选规则，材料题按子题原始分值比例分配卷面分。会话冻结开考题目和评分规则。
+1. 向 `POST /sessions` 传 `{"mode":"exam","paperId":"…"}`。也可指定 `subjectId`、有序顶层 `questionIds`，或用 `config` 的 `random`、`limit`、`durationMinutes`、`chapterId`、`type`、`difficulty`、`knowledgeId`、`favorite`、`tag` 组卷。试卷固定多选规则，材料题按子题原始分值比例分配卷面分，踩分点同步折算。会话冻结开考题目和评分规则。
 2. `practice` 即时判分，`wrong` 重刷错题，`review` 提供到期知识点、到期题及错题，知识点沿用独立复习接口。首页单列 `today.unlearnedKnowledgePoints`，通过 `config.includeUnlearned` 将未学项加入复习。`recite` 直接显示答案，结束时不更新错次。用 `GET /sessions/:id` 恢复会话，用 `GET /sessions` 查历史。
 3. `POST /sessions/:id/answer` 使用 `{"questionId":"…","answer":["A","C"]}`。材料题传子题 ID。单选与主观题传字符串，判断传布尔值，多选和填空传字符串数组。单独传 `flagged` 标记疑难时也支持材料父题 ID。未判分的填空题返回 `blankCount`。练习填空可再次提交 `override` 或逐空 `corrections`，数组中 null 表示沿用自动判断。多选空答为零分。
-4. `exam` 交卷前只保存答案，超时拒绝改答，由客户端调用 `POST /sessions/:id/submit` 交卷。模拟考缺答按零分处理。其他练习提前结束只结算实际作答的分值与错次，材料题全部作答后才更新父题进度。有待自评题时返回 `grading`。向 `POST /sessions/:id/grade-subjective` 传 `questionId`，并选用 `checkedPoints` 踩分点 ID 数组、`score` 或 `selfRating`（unknown、partial、mastered）之一。部分掌握按一半分值计算。
-5. 全部批改完成后状态变为 `submitted`。按子题统计 `report.weakChapters` 与 `report.weakKnowledgePoints` 的失分，按失分降序排列。错题和 SRS 仅结算一次，默认连续两次答对移出错题本。
+4. `exam` 交卷前只保存答案，超时拒绝改答，由客户端调用 `POST /sessions/:id/submit` 交卷。客观题缺答按零分处理。考试页提交 `{"assessOnPaper":true}`，未输入文字的主观题也进入自评，未作答请选「不会」。省略该参数时缺答直接计零分。其他练习提前结束只结算实际作答的分值与错次，材料题全部作答后才更新父题进度。有待自评题时返回 `grading`。向 `POST /sessions/:id/grade-subjective` 传 `questionId`，并选用 `checkedPoints` 踩分点 ID 数组、`score` 或 `selfRating`（unknown、partial、mastered）之一。部分掌握按一半分值计算。
+5. 全部批改完成后状态变为 `submitted`。按子题统计 `report.weakChapters` 与 `report.weakKnowledgePoints` 的失分，按失分降序排列。错题和 SRS 仅结算一次，默认连续两次答对移出错题本，设置范围为 1 到 5 次。
 
 ## 导入、图片与备份
 
 - `POST /import/preview` 与 `POST /import/commit` 使用相同输入。可发送原始文本，或 `{"format":"markdown","content":"…","subjectId":"…","duplicateStrategy":"skip"}`。也可用 multipart 的 `file` 上传 .md、.json、.zip，其他参数用同名表单字段。ZIP 内放一份文档和同级 `images/`，单个导入文件最多 32 MiB，解包上限 64 MiB。
-- 预览返回 `errors`、`warnings` 和标准化内容，不落盘。提交时重传原始输入，存在错误则整批拒绝。优先使用指定科目，否则按科目名匹配或新建。同名章节与知识点复用。按同一科目内题型、题干、选项与有序子题计算哈希，默认跳过重复题，`overwrite` 更新题目并保留笔记、收藏和作答历史。带试卷元数据的每次提交都会创建一份卷子。
+- 预览返回 `errors`、`warnings`、标准化内容和 ZIP 图片预览映射 `images`，不落盘。提交时重传原始输入，存在错误则整批拒绝。优先使用指定科目，否则按科目名匹配或新建。同名章节与知识点复用。按同一科目内题型、题干、选项与有序子题计算哈希，默认跳过重复题，`overwrite` 更新题目并保留笔记、收藏和作答历史。带试卷元数据的每次提交都会创建一份卷子。
 - `POST /uploads/image` 接收 multipart 的 `file`，支持 PNG、JPEG、GIF、WebP、SVG，单图上限 8 MiB。返回的 `url` 可直接写入 Markdown。
 - `GET /backup/export` 下载数据库快照和全部图片。向 `POST /backup/restore` 上传 multipart 的 `file` 或原始 ZIP，建议先导出现状。恢复会替换当前数据和图片，上传上限 256 MiB，解包上限 512 MiB。
 - 中文模板位于 `shared/src/prompts.ts`，导出 `examPrompt` 与 `notesPrompt`。

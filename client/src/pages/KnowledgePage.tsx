@@ -13,7 +13,15 @@ import {
 import type { Chapter, KnowledgePoint } from '@yanti/shared'
 import { api, toast } from '../api'
 import { useCourse } from '../components/layout/Shell'
-import { masteryNames, Modal, typeNames, useAction, useLoad, useStart } from '../components/common/ui'
+import {
+  masteryNames,
+  Modal,
+  plainPreview,
+  typeNames,
+  useAction,
+  useLoad,
+  useStart,
+} from '../components/common/ui'
 import { Recall } from '../components/common/Recall'
 import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
 import { Notes } from '../components/markdown/Notes'
@@ -135,7 +143,7 @@ function Related({ point }: { point: KnowledgePoint }) {
       {data.map((q) => (
         <button className="entry row w-full text-left" key={q.id} onClick={() => practice([q.id])}>
           <span className="tag shrink-0">{typeNames[q.type]}</span>
-          <span className="truncate">{q.content.split('\n')[0]}</span>
+          <span className="truncate">{plainPreview(q.content)}</span>
           <ChevronRight className="ml-auto" />
         </button>
       ))}

@@ -6,15 +6,15 @@
     "build": "tsc"
   },
   "dependencies": {
+    "@hono/node-server": "^2.2.0",
     "@yanti/shared": "*",
-    "hono": "^4",
-    "@hono/node-server": "^1",
+    "adm-zip": "^0.7.2",
     "better-sqlite3": "^12",
-    "adm-zip": "^0.5",
+    "hono": "^4",
     "zod": "^4"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^7",
-    "@types/adm-zip": "^0.5"
+    "@types/adm-zip": "^0.5",
+    "@types/better-sqlite3": "^7"
   }
 }

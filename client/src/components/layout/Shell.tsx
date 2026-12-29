@@ -23,6 +23,9 @@ type Context = {
   subjects: Subject[]
   select: (id: string) => void
   refresh: () => void
+  settings?: Settings
+  saving: boolean
+  saveSettings: (patch: Partial<Settings>) => void
 }
 export const useCourse = () => useOutletContext<Context>()
 const navigation = [
@@ -47,14 +50,14 @@ export function Brand() {
 }
 export function Shell({ protectedApp }: { protectedApp: boolean }) {
   const { data, reload, waiting } = useLoad(api.subjects.list)
-  const { data: settings } = useLoad(api.settings)
+  const { data: settings, set: updateSettings } = useLoad(api.settings)
   const [selected, pick] = useState(() => localStorage.getItem('subject') || '')
   const [theme, change] = useState<Settings['theme']>()
   const current = theme ?? settings?.theme ?? localStorage.getItem('theme') ?? 'light'
   const { run, busy } = useAction()
   const { pathname, search } = useLocation(),
     navigate = useNavigate()
-  const session = pathname.startsWith('/session/')
+  const session = pathname.startsWith('/session/') || pathname.startsWith('/exam/')
   const subjectId = data?.find((s) => s.id === selected)?.id ?? data?.[0]?.id ?? ''
   function select(id: string) {
     pick(id)
@@ -75,12 +78,12 @@ export function Shell({ protectedApp }: { protectedApp: boolean }) {
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [pathname])
-  function themeChange(key: Settings['theme']) {
+  function saveSettings(patch: Partial<Settings>) {
     run(async () => {
       const before = theme
-      change(key)
+      if (patch.theme) change(patch.theme)
       try {
-        await api.preferences({ theme: key })
+        updateSettings(await api.preferences(patch))
       } catch (e) {
         change(before)
         throw e
@@ -130,7 +133,7 @@ export function Shell({ protectedApp }: { protectedApp: boolean }) {
               aria-label="主题"
               value={current}
               disabled={busy}
-              onChange={(e) => themeChange(e.target.value as Settings['theme'])}
+              onChange={(e) => saveSettings({ theme: e.target.value as Settings['theme'] })}
             >
               {themes.map(([key, , title]) => (
                 <option key={key} value={key}>
@@ -147,7 +150,7 @@ export function Shell({ protectedApp }: { protectedApp: boolean }) {
                 aria-label={title}
                 aria-pressed={current === key}
                 disabled={busy}
-                onClick={() => themeChange(key)}
+                onClick={() => saveSettings({ theme: key })}
               >
                 <Icon />
               </button>
@@ -176,7 +179,19 @@ export function Shell({ protectedApp }: { protectedApp: boolean }) {
       </aside>
       <main>
         {data ? (
-          <Outlet context={{ subjectId, subjects: data, select, refresh: reload } satisfies Context} />
+          <Outlet
+            context={
+              {
+                subjectId,
+                subjects: data,
+                select,
+                refresh: reload,
+                settings,
+                saving: busy,
+                saveSettings,
+              } satisfies Context
+            }
+          />
         ) : (
           waiting
         )}
