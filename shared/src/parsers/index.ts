@@ -6,6 +6,9 @@ import { importChapter, importKnowledge, importQuestion, paperMeta, subjectInput
 import type { QuestionInput, ImportPreview } from '../types.js'
 import { readMarkdown } from './markdown.js'
 
+const IMAGE_EXT = /\.(?:png|jpe?g|gif|webp|svg)$/i
+const REMOTE_OR_UPLOAD = /^(?:https?:|data:|\/uploads\/)/i
+
 export function contentHash(q: Pick<QuestionInput, 'type' | 'content' | 'options' | 'subQuestions'>) {
   const normalize = (s: string) => s.normalize('NFKC').trim().replace(/\s+/gu, ' ')
   const key = (v: Pick<QuestionInput, 'type' | 'content' | 'options'>) => [
@@ -15,19 +18,133 @@ export function contentHash(q: Pick<QuestionInput, 'type' | 'content' | 'options
   ]
   return bytesToHex(sha256(new TextEncoder().encode(JSON.stringify([key(q), q.subQuestions.map(key)]))))
 }
+
 export type Images = Record<string, string>
+
+export function isImageFile(path: string) {
+  return IMAGE_EXT.test(path)
+}
+
+function normalizePath(path: string) {
+  const cleaned = path.trim().replace(/\\/g, '/').replace(/^\.\//, '')
+  const parts: string[] = []
+  for (const seg of cleaned.split('/')) {
+    if (!seg || seg === '.') continue
+    if (seg === '..' && parts.length && parts[parts.length - 1] !== '..') parts.pop()
+    else parts.push(seg)
+  }
+  return parts.join('/')
+}
+
+function safeDecode(path: string) {
+  try {
+    return decodeURIComponent(path)
+  } catch {
+    return path
+  }
+}
+
+function relativeFrom(fromDir: string, targetPath: string) {
+  const from = fromDir ? fromDir.split('/').filter(Boolean) : []
+  const to = targetPath.split('/').filter(Boolean)
+  let shared = 0
+  while (shared < from.length && shared < to.length && from[shared] === to[shared]) shared++
+  return [...Array(from.length - shared).fill('..'), ...to.slice(shared)].join('/')
+}
+
+/**
+ * Build a lookup map of image references for a specific document inside a ZIP package.
+ * Supports relative paths (./assets/a.png, ../images/b.png, a.png), root-relative paths,
+ * URL-encoded paths, and unambiguous basename matching.
+ */
+export function buildDocImageMap(docPath: string, zipImages: Images): Images {
+  const map: Images = {}
+  const docDir = docPath.includes('/') ? docPath.slice(0, docPath.lastIndexOf('/')) : ''
+  const basenameCounts = new Map<string, number>()
+  const entries = Object.entries(zipImages).map(([rawPath, url]) => {
+    const norm = normalizePath(rawPath)
+    const base = norm.split('/').at(-1) ?? norm
+    basenameCounts.set(base, (basenameCounts.get(base) ?? 0) + 1)
+    return { norm, base, url }
+  })
+
+  for (const { norm, base, url } of entries) {
+    const rel = relativeFrom(docDir, norm)
+    for (const candidate of [rel, './' + rel, norm, './' + norm]) {
+      if (candidate && !Object.hasOwn(map, candidate)) map[candidate] = url
+    }
+    if (basenameCounts.get(base) === 1) {
+      if (!Object.hasOwn(map, base)) map[base] = url
+      if (!Object.hasOwn(map, 'images/' + base)) map['images/' + base] = url
+    }
+  }
+  return map
+}
+
+function lookupImage(rawPath: string, images: Images): { found?: string; clean: string } {
+  const stripped = rawPath.trim().replace(/^<|>$/g, '')
+  const withoutQuery = stripped.split(/[?#]/)[0] ?? stripped
+  const decoded = safeDecode(withoutQuery)
+  const candidates = [
+    withoutQuery,
+    normalizePath(withoutQuery),
+    decoded,
+    normalizePath(decoded),
+  ]
+  for (const key of candidates) {
+    if (Object.hasOwn(images, key)) return { found: images[key], clean: normalizePath(decoded) }
+  }
+  const lowerTarget = normalizePath(decoded).toLowerCase()
+  for (const [k, v] of Object.entries(images)) {
+    if (normalizePath(k).toLowerCase() === lowerTarget) return { found: v, clean: normalizePath(decoded) }
+  }
+  return { clean: normalizePath(decoded) }
+}
+
 export function rewriteImages(text: string, images: Images, missing?: (name: string) => void) {
-  return text.replace(
-    /(?<![\w./-])(?:\.\/)?(images\/[^\n)"'<>]+?\.(?:png|jpe?g|gif|webp|svg))(?=$|[\s)"'<>?#])/gi,
-    (full, name: string) => {
-      if (Object.hasOwn(images, name)) return images[name]!
-      missing?.(name)
+  // 1. Markdown image syntax: ![alt](<path with spaces>) or ![alt](path "optional title")
+  let out = text.replace(
+    /!\[([^\]]*)\]\(\s*(<[^>\n]+>|[^\s)"']+)(?:\s+("[^"\n]*"|'[^'\n]*'))?\s*\)/g,
+    (full, alt: string, rawTarget: string, title?: string) => {
+      const inner = rawTarget.replace(/^<|>$/g, '').trim()
+      if (REMOTE_OR_UPLOAD.test(inner) || !IMAGE_EXT.test(inner.split(/[?#]/)[0] ?? inner)) return full
+      const { found, clean } = lookupImage(inner, images)
+      if (found) return `![${alt}](${found}${title ? ' ' + title : ''})`
+      missing?.(clean)
       return full
     },
   )
+
+  // 2. HTML <img src="..."> tags with local relative image paths
+  out = out.replace(
+    /(<img\b[^>]*?\bsrc=["'])([^"'\n]+)(["'])/gi,
+    (full, pre: string, rawTarget: string, post: string) => {
+      const inner = rawTarget.trim()
+      if (REMOTE_OR_UPLOAD.test(inner) || !IMAGE_EXT.test(inner.split(/[?#]/)[0] ?? inner)) return full
+      const { found, clean } = lookupImage(inner, images)
+      if (found) return pre + found + post
+      missing?.(clean)
+      return full
+    },
+  )
+
+  // 3. Bare relative images/... paths (backwards compatibility outside markdown image tags)
+  out = out.replace(
+    /(?<![\w./-])(?:\.\/)?(images\/[^\n)"'<>]+?\.(?:png|jpe?g|gif|webp|svg))(?=$|[\s)"'<>?#])/gi,
+    (full, name: string) => {
+      const { found, clean } = lookupImage(name, images)
+      if (found) return found
+      missing?.(clean)
+      return full
+    },
+  )
+
+  return out
 }
+
 const record = (x: unknown): x is Record<string, unknown> =>
   !!x && typeof x === 'object' && !Array.isArray(x)
+
 export function parseImport(
   source: string,
   format: 'json' | 'markdown',
@@ -39,6 +156,7 @@ export function parseImport(
     questions: [],
     errors: [],
     warnings: [],
+    docsCount: 1,
   }
   const lines = new Map<string, number>()
   function lineOf(path: string): number {
@@ -147,6 +265,9 @@ export function parseImport(
       seen.add(hash)
       out.questions.push({ ...q, contentHash: hash, duplicate })
     })
+    if (out.paper) {
+      out.papers = [{ ...out.paper, questionHashes: [...seen] }]
+    }
     if (!out.subject && !out.errors.length)
       out.warnings.push({ field: 'subject', message: '提交时请选择目标科目' })
   } catch (e) {
@@ -162,5 +283,89 @@ export function parseImport(
   }
   return out
 }
+
+export function mergeImportPreviews(
+  parts: Array<{ name: string; preview: ImportPreview }>,
+  imageCount = 0,
+): ImportPreview {
+  if (parts.length === 1) {
+    const single = parts[0]!.preview
+    return { ...single, docsCount: 1, imageCount }
+  }
+  const out: ImportPreview = {
+    chapters: [],
+    knowledgePoints: [],
+    questions: [],
+    papers: [],
+    errors: [],
+    warnings: [],
+    docsCount: parts.length,
+    imageCount,
+  }
+  const chapterSeen = new Set<string>()
+  const kpSeen = new Set<string>()
+  const qSeen = new Set<string>()
+  const subjectNames = new Set<string>()
+
+  for (const { name, preview } of parts) {
+    const prefix = (field: string) => `${name} · ${field}`
+    if (preview.subject) {
+      subjectNames.add(preview.subject.name)
+      if (!out.subject) out.subject = preview.subject
+      else {
+        if (!out.subject.examDate && preview.subject.examDate) out.subject.examDate = preview.subject.examDate
+        if (!out.subject.description && preview.subject.description)
+          out.subject.description = preview.subject.description
+      }
+    }
+    for (const err of preview.errors) {
+      out.errors.push({ ...err, field: prefix(err.field) })
+    }
+    for (const warn of preview.warnings) {
+      if (warn.field === 'subject' && parts.some((p) => p.preview.subject)) continue
+      out.warnings.push({ ...warn, field: prefix(warn.field) })
+    }
+    for (const ch of preview.chapters) {
+      if (!chapterSeen.has(ch.title)) {
+        chapterSeen.add(ch.title)
+        out.chapters.push(ch)
+      }
+    }
+    for (const kp of preview.knowledgePoints) {
+      if (!kpSeen.has(kp.title)) {
+        kpSeen.add(kp.title)
+        out.knowledgePoints.push(kp)
+      } else {
+        out.warnings.push({ field: prefix('knowledgePoints'), message: '压缩包内知识点重名已合并：' + kp.title })
+      }
+    }
+    const docHashes: string[] = []
+    for (const q of preview.questions) {
+      const dup = q.duplicate || qSeen.has(q.contentHash)
+      if (!q.duplicate && qSeen.has(q.contentHash)) {
+        out.warnings.push({ field: prefix('questions'), message: '压缩包内跨文档题目重复' })
+      }
+      qSeen.add(q.contentHash)
+      if (!docHashes.includes(q.contentHash)) docHashes.push(q.contentHash)
+      out.questions.push({ ...q, duplicate: dup })
+    }
+    if (preview.paper) {
+      out.papers!.push({ ...preview.paper, questionHashes: docHashes })
+    }
+  }
+  if (out.papers!.length) out.paper = out.papers![0]
+  else delete out.papers
+  if (subjectNames.size > 1) {
+    out.warnings.push({
+      field: 'subject',
+      message: `压缩包内包含多个科目名（${[...subjectNames].join('、')}），将统一导入「${out.subject!.name}」或上方选定的目标科目`,
+    })
+  }
+  if (!out.subject && !out.errors.length) {
+    out.warnings.push({ field: 'subject', message: '提交时请选择目标科目' })
+  }
+  return out
+}
+
 export const parseJson = (source: string, images?: Images) => parseImport(source, 'json', images)
 export const parseMarkdown = (source: string, images?: Images) => parseImport(source, 'markdown', images)

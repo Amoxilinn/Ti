@@ -2,10 +2,13 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import {
   aggregateGrades,
   answerInput,
+  buildDocImageMap,
   chapterInput,
   daysUntil,
   gradeQuestion,
+  isImageFile,
   knowledgeInput,
+  mergeImportPreviews,
   paperInput,
   parseImport,
   parseJson,
@@ -860,16 +863,27 @@ function commitImportState(
     }
     unique.set(q.contentHash, { questionId: questionId!, score: q.defaultScore })
   }
-  let paperId: string | undefined
-  if (p.paper) {
-    const items = [...unique.values()].map((item, i) => ({
-      id: uid(),
-      questionId: item.questionId,
-      score: item.score,
-      sortOrder: i,
-    }))
+  const paperSpecs = p.papers?.length
+    ? p.papers
+    : p.paper
+      ? [{ ...p.paper, questionHashes: [...unique.keys()] }]
+      : []
+  const paperIds: string[] = []
+  for (const spec of paperSpecs) {
+    const items = spec.questionHashes
+      .map((hash) => unique.get(hash))
+      .filter((v): v is { questionId: string; score: number } => Boolean(v))
+      .map((item, i) => ({
+        id: uid(),
+        questionId: item.questionId,
+        score: item.score,
+        sortOrder: i,
+      }))
     const newPaper: Paper = {
-      ...p.paper,
+      title: spec.title,
+      description: spec.description,
+      durationMinutes: spec.durationMinutes,
+      partialMultipleCredit: spec.partialMultipleCredit,
       id: uid(),
       subjectId,
       totalScore: items.reduce((s, v) => s + v.score, 0),
@@ -878,7 +892,7 @@ function commitImportState(
       updatedAt: ts,
     }
     state.papers.push(newPaper)
-    paperId = newPaper.id
+    paperIds.push(newPaper.id)
   }
   syncKnowledgeBacklinks(state)
   return {
@@ -889,7 +903,8 @@ function commitImportState(
     skipped,
     overwritten,
     questionIds: [...unique.values()].map((v) => v.questionId),
-    paperId,
+    paperId: paperIds[0],
+    paperIds,
     warnings: p.warnings,
   }
 }
@@ -917,25 +932,50 @@ async function parseImportBody(body: ImportBody): Promise<{
     const lower = file.name.toLowerCase()
     if (lower.endsWith('.zip')) {
       const entries = unzipSync(await readBlobBytes(file))
-      const docs = Object.entries(entries).filter(([p]) => /\.(md|json)$/i.test(p) && !p.startsWith('__MACOSX/'))
-      if (docs.length !== 1) fail('ZIP 中应包含一个 .json 或 .md 文档')
-      const [docPath, docBytes] = docs[0]!
-      const prefix = docPath.slice(0, docPath.lastIndexOf('/') + 1)
-      for (const [entryPath, bytes] of Object.entries(entries)) {
-        if (!entryPath.startsWith(prefix + 'images/') || entryPath.endsWith('/')) continue
-        const rel = entryPath.slice(prefix.length)
-        const baseName = rel.split('/').at(-1)!
+      const cleanEntries = Object.entries(entries).filter(([p]) => {
+        const norm = p.replace(/^\.\//, '')
+        const base = norm.split('/').at(-1) ?? ''
+        return (
+          !norm.endsWith('/') &&
+          !norm.startsWith('__MACOSX/') &&
+          !base.startsWith('._') &&
+          base !== '.DS_Store' &&
+          base !== 'Thumbs.db'
+        )
+      })
+      const docs = cleanEntries
+        .filter(([p]) => /\.(md|json)$/i.test(p))
+        .sort(([a], [b]) => a.localeCompare(b))
+      if (!docs.length) fail('ZIP 中未找到 .json 或 .md 文档')
+      const zipImages: Record<string, string> = {}
+      for (const [entryPath, bytes] of cleanEntries) {
+        if (!isImageFile(entryPath)) continue
+        const normPath = entryPath.replace(/^\.\//, '')
+        const baseName = normPath.split('/').at(-1)!
         const ext = baseName.split('.').pop()?.toLowerCase() || 'png'
         const stableName = `${hashText(baseName + bytes.length)}.${ext}`
         const dataUrl = bytesToDataUrl(bytes, baseName)
         const uploadPath = '/uploads/' + stableName
-        imageRewrites[rel] = uploadPath
-        imageRewrites['./' + rel] = uploadPath
+        zipImages[normPath] = uploadPath
         uploads[stableName] = dataUrl
         previewImages[uploadPath] = dataUrl
       }
-      format = /\.md$/i.test(docPath) ? 'markdown' : 'json'
-      content = strFromU8(docBytes)
+      const parts = docs.map(([docPath, docBytes]) => {
+        const normDoc = docPath.replace(/^\.\//, '')
+        const docFormat = /\.md$/i.test(normDoc) ? 'markdown' : 'json'
+        const docImages = buildDocImageMap(normDoc, zipImages)
+        return {
+          name: normDoc,
+          preview: parseImport(strFromU8(docBytes), docFormat, docImages),
+        }
+      })
+      const merged = mergeImportPreviews(parts, Object.keys(zipImages).length)
+      return {
+        preview: { ...merged, images: previewImages },
+        uploads,
+        subjectId,
+        duplicateStrategy,
+      }
     } else if (lower.endsWith('.json') || lower.endsWith('.md')) {
       format = lower.endsWith('.md') ? 'markdown' : 'json'
       content = await readBlobText(file)

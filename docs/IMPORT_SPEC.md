@@ -1,7 +1,17 @@
 # 题库与知识点标准导入规范（JSON & Markdown）
 
-本规范专为「**用户先用外部 AI 将老师的模拟卷 / PDF / PPT 转为标准格式，再一键导入系统**」的工作流设计。
-系统同时支持 **JSON**、**Markdown** 以及 **包含 `images/` 目录的 `.zip` 压缩包**（图片相对路径如 `./images/fig1.png` 会在导入时自动解包并重写为 `/uploads/...`）。
+本规范专为「**用户先用外部 AI 将老师的模拟卷 / PDF / PPT 转为标准格式，再统一打包为单个 `.zip` 上传导入**」的工作流设计。
+系统推荐将所有笔记（`.md`）、题库/模拟卷（`.json` 或 `.md`）与图片文件夹（`images/`、`assets/`、`xxx.assets/` 或任意相对路径目录）放在同一个目录内压缩为 **`.zip`** 统一导入——自动识别多份文档、匹配并归档全部相对图片路径（重写为 `/uploads/...`）、兼容 macOS 访达压缩（自动忽略 `__MACOSX/` 与 `.DS_Store`）；同时也兼容单个 `.json` / `.md` 上传或无图纯文本粘贴。
+
+```text
+期末复习包.zip
+├── ch01-概述.md
+├── ch04-网络层.md
+├── mock-exam-a.json
+└── images/              # 或 assets/、笔记名.assets/ 等任意相对目录名
+    ├── tcp.png
+    └── subnet.jpg
+```
 
 ---
 

@@ -62,8 +62,8 @@ docker run -d --name yanti --restart unless-stopped \
 ## AI 转换与导入
 
 1. 在「导入管理 → AI 转换模板」复制试卷 JSON 或笔记 Markdown 模板，附上允许分享的原始资料交给所选 AI 工具。硯题本身不向模型发送资料。
-2. 核对答案、分值和知识点标题。粘贴原始文本，或选择 `.json`、`.md` 文件。有图片时将一份文档与同级 `images/` 目录打包成 ZIP，正文用 `![图示](./images/a.png)` 引用。
-3. 选择目标科目和重复题策略，点击「预览校验」。修复列出的错误，检查重复题、未匹配知识点和富文本抽样，再确认入库。带 `paper` 的导入可立即开考。
+2. 核对答案、分值和知识点标题。将生成的一份或多份 `.md` / `.json` 文档与对应图片文件夹（支持 `images/`、`assets/`、`xxx.assets/` 等任意相对目录）放在同一目录，**统一打包成单个 `.zip` 文件**（无图内容也支持单文件上传或直接粘贴文本）。
+3. 选择目标科目和重复题策略，拖入 `.zip` 后点击「预览校验」。检查文档数、图片数、重复题、未匹配知识点和富文本抽样，确认无误后一键入库。带 `paper` 的导入可立即开考。
 
 详见[导入格式与完整示例](docs/IMPORT_SPEC.md)和[架构规范](docs/ARCHITECTURE.md)。
 
@@ -101,7 +101,7 @@ Vitest 使用临时数据库。Playwright 用生产构建在 43821 和 43822 端
 
 ## 导入、图片与备份
 
-- `POST /import/preview` 与 `POST /import/commit` 使用相同输入。可发送原始文本，或 `{"format":"markdown","content":"…","subjectId":"…","duplicateStrategy":"skip"}`。也可用 multipart 的 `file` 上传 .md、.json、.zip，其他参数用同名表单字段。ZIP 内放一份文档和同级 `images/`，单个导入文件最多 32 MiB，解包上限 64 MiB。
+- `POST /import/preview` 与 `POST /import/commit` 使用相同输入。推荐用 multipart 的 `file` 上传统一打包的 `.zip`（支持内含多份 `.md` / `.json` 文档及 `images/`、`assets/`、`xxx.assets/` 等任意相对图片目录，自动忽略 `__MACOSX/` 与 `.DS_Store`）；也兼容单个 `.md`、`.json` 文件或原始文本。单个导入文件最多 32 MiB，解包上限 64 MiB。
 - 预览返回 `errors`、`warnings`、标准化内容和 ZIP 图片预览映射 `images`，不落盘。提交时重传原始输入，存在错误则整批拒绝。优先使用指定科目，否则按科目名匹配或新建。同名章节与知识点复用。按同一科目内题型、题干、选项与有序子题计算哈希，默认跳过重复题，`overwrite` 更新题目并保留笔记、收藏和作答历史。带试卷元数据的每次提交都会创建一份卷子。
 - `POST /uploads/image` 接收 multipart 的 `file`，支持 PNG、JPEG、GIF、WebP、SVG，单图上限 8 MiB。返回的 `url` 可直接写入 Markdown。
 - `GET /backup/export` 下载数据库快照和全部图片。向 `POST /backup/restore` 上传 multipart 的 `file` 或原始 ZIP，建议先导出现状。恢复会替换当前数据和图片，上传上限 256 MiB，解包上限 512 MiB。

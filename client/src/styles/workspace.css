@@ -56,12 +56,31 @@ details[open] > summary {
 }
 .dropzone {
   border: 1px dashed var(--muted);
-  padding: 16px;
+  padding: 18px 16px;
   border-radius: 8px;
   cursor: pointer;
   background: var(--paper);
   text-align: center;
   overflow-wrap: anywhere;
+}
+.dropzone-zip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 18px;
+}
+.dropzone-zip strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.dropzone-zip small {
+  max-width: 560px;
+  line-height: 1.6;
+}
+.paste-section {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
 }
 .dropzone:hover,
 .dropzone.over {

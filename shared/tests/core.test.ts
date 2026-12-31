@@ -9,6 +9,8 @@ import {
   previewSchema,
   examPrompt,
   rewriteImages,
+  buildDocImageMap,
+  mergeImportPreviews,
 } from '../src/index.js'
 const spec = readFileSync('docs/IMPORT_SPEC.md', 'utf8')
 const [json, notes, exam] = [...spec.matchAll(/\x60{3}(?:json|markdown)\n([\s\S]*?)\n\x60{3}/g)].map(
@@ -175,4 +177,42 @@ it('卷面折算后全勾选不会因浮点误差被记为部分得分', () => {
     { checkedPoints: Array.from({ length: 10 }, (_, i) => String(i + 1)) },
   )
   expect(result).toMatchObject({ result: 'correct', earnedScore: 1 })
+})
+
+it('支持任意相对图片目录、空格路径、HTML img 与多文档 ZIP 合并', () => {
+  const zipImages = {
+    'course/ch01/笔记.assets/图 1.png': '/uploads/h1.png',
+    'course/shared/arch.svg': '/uploads/h2.svg',
+  }
+  const map = buildDocImageMap('course/ch01/notes.md', zipImages)
+  const rewritten = rewriteImages(
+    '见 ![图一](./笔记.assets/图%201.png) 与 <img src="../shared/arch.svg"> 与 ![外链](https://example.com/a.png)',
+    map,
+  )
+  expect(rewritten).toContain('![图一](/uploads/h1.png)')
+  expect(rewritten).toContain('<img src="/uploads/h2.svg">')
+  expect(rewritten).toContain('https://example.com/a.png')
+
+  const docA = parseMarkdown('---\nsubject: 操作系统\nkind: knowledge\n---\n## 进程\n进程是{{资源分配基本单位}}。')
+  const docB = parseJson(
+    JSON.stringify({
+      subject: { name: '操作系统' },
+      paper: { title: '模拟卷A', durationMinutes: 90 },
+      questions: [{ type: 'judge', content: '线程是调度基本单位。', answer: true, score: 5 }],
+    }),
+  )
+  const merged = mergeImportPreviews(
+    [
+      { name: 'notes.md', preview: docA },
+      { name: 'exam.json', preview: docB },
+    ],
+    2,
+  )
+  expect(merged.errors).toEqual([])
+  expect(merged.docsCount).toBe(2)
+  expect(merged.imageCount).toBe(2)
+  expect(merged.knowledgePoints).toHaveLength(1)
+  expect(merged.questions).toHaveLength(1)
+  expect(merged.papers).toHaveLength(1)
+  expect(merged.paper?.title).toBe('模拟卷A')
 })

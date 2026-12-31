@@ -203,6 +203,9 @@ export const previewSchema = z.object({
   chapters: z.array(importChapter),
   knowledgePoints: z.array(importKnowledge),
   paper: paperMeta.optional(),
+  papers: z.array(paperMeta.extend({ questionHashes: z.array(text) })).optional(),
+  docsCount: z.int().positive().optional(),
+  imageCount: z.int().nonnegative().optional(),
   questions: z.array(
     importQuestion.safeExtend({
       contentHash: text,

@@ -3,6 +3,9 @@ import { existsSync, writeFileSync, unlinkSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { z } from 'zod'
 import {
+  buildDocImageMap,
+  isImageFile,
+  mergeImportPreviews,
   parseImport,
   type ImportPreview,
   type Images,
@@ -38,25 +41,34 @@ async function read(c: Context) {
         : { content: text }
   }
   const opts = options.parse({ ...c.req.query(), ...raw })
-  const images: Images = {},
-    files = new Map<string, Buffer>()
+  const files = new Map<string, Buffer>()
   let content = raw.content ?? raw.text,
     format = opts.format
   if (multipart) {
-    let { name, data }: { name: string; data: Buffer } = await fileData(raw.file, 32 * MB)
+    const { name, data }: { name: string; data: Buffer } = await fileData(raw.file, 32 * MB)
     if (extname(name).toLowerCase() === '.zip') {
       const entries = unzip(data, 64 * MB)
-      const docs = [...entries].filter(([path]) => /\.(md|json)$/i.test(path))
-      ensure(docs.length === 1, 'ZIP 中应有一个 .json 或 .md 文档')
-      ;[name, data] = docs[0]!
-      const prefix = name.slice(0, name.lastIndexOf('/') + 1)
+      const docs = [...entries]
+        .filter(([path]) => /\.(md|json)$/i.test(path))
+        .sort(([a], [b]) => a.localeCompare(b))
+      ensure(docs.length >= 1, 'ZIP 中未找到 .json 或 .md 文档')
+      const zipImages: Images = {}
       for (const [path, bytes] of entries) {
-        if (!path.startsWith(prefix + 'images/')) continue
-        const relative = path.slice(prefix.length)
-        const filename = imageName(relative.split('/').at(-1)!, bytes)
-        images[relative] = '/uploads/' + filename
+        if (!isImageFile(path)) continue
+        const filename = imageName(path.split('/').at(-1)!, bytes)
+        zipImages[path] = '/uploads/' + filename
         files.set(filename, bytes)
       }
+      const parts = docs.map(([docPath, docBytes]) => {
+        const docFormat = /\.md$/i.test(docPath) ? 'markdown' : 'json'
+        const docImages = buildDocImageMap(docPath, zipImages)
+        return {
+          name: docPath,
+          preview: parseImport(docBytes.toString('utf8'), docFormat, docImages),
+        }
+      })
+      const preview = mergeImportPreviews(parts, Object.keys(zipImages).length)
+      return { preview, files, ...opts }
     }
     ensure(/\.(md|json)$/i.test(name), '仅支持 .md、.json 和 .zip')
     format = /\.md$/i.test(name) ? 'markdown' : 'json'
@@ -65,7 +77,7 @@ async function read(c: Context) {
   if (typeof content === 'object' && content !== null) content = JSON.stringify(content)
   ensure(typeof content === 'string' && content.trim(), '请提供导入内容')
   format ??= content.trim().startsWith('{') ? 'json' : 'markdown'
-  const preview = parseImport(content, format === 'json' ? 'json' : 'markdown', images)
+  const preview = parseImport(content, format === 'json' ? 'json' : 'markdown', {})
   return { preview, files, ...opts }
 }
 function target(s: Store, p: ImportPreview, subjectId?: string) {
@@ -180,9 +192,23 @@ export function commit(
     }
     unique.set(q.contentHash, { questionId: questionId!, score: q.defaultScore })
   }
-  const paper = p.paper
-    ? savePaper(s, subjectId, { ...p.paper, questions: [...unique.values()] })
-    : undefined
+  const paperSpecs = p.papers?.length
+    ? p.papers
+    : p.paper
+      ? [{ ...p.paper, questionHashes: [...unique.keys()] }]
+      : []
+  const paperIds = paperSpecs.map((spec) => {
+    const items = spec.questionHashes
+      .map((hash) => unique.get(hash))
+      .filter((v): v is { questionId: string; score: number } => Boolean(v))
+    return savePaper(s, subjectId, {
+      title: spec.title,
+      description: spec.description,
+      durationMinutes: spec.durationMinutes,
+      partialMultipleCredit: spec.partialMultipleCredit,
+      questions: items,
+    }).id
+  })
   return {
     subjectId,
     inserted,
@@ -191,7 +217,8 @@ export function commit(
     skipped,
     overwritten,
     questionIds: [...unique.values()].map((v) => v.questionId),
-    paperId: paper?.id,
+    paperId: paperIds[0],
+    paperIds,
     warnings: p.warnings,
   }
 }

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { FileUp } from 'lucide-react'
+import { FileUp, FolderArchive } from 'lucide-react'
 import { examPrompt, notesPrompt, type ImportIssue, type ImportQuestion } from '@yanti/shared'
 import { api } from '../api'
 import { typeNames, useAction, useStart } from '../components/common/ui'
@@ -77,16 +77,25 @@ function Stats({ preview: p }: { preview: Preview }) {
       ...p.questions.flatMap((q) => [q, ...q.subQuestions].map((v) => v.chapter)),
     ].filter(Boolean),
   )
+  const paperCount = p.papers?.length ?? (p.paper ? 1 : 0)
   return (
     <>
       <h2>预览与校验</h2>
       <div className="row wrap">
         <strong>{p.subject?.name ?? '使用目标科目'}</strong>
         <span>
-          {chapters.size} 章　{p.knowledgePoints.length} 个知识点　{p.questions.length} 题　材料子题{' '}
+          {p.docsCount ?? 1} 份文档
+          {p.imageCount ? ` · ${p.imageCount} 张图片` : ''} · {chapters.size} 章 ·{' '}
+          {p.knowledgePoints.length} 个知识点 · {p.questions.length} 题 · 材料子题{' '}
           {p.questions.reduce((n, q) => n + q.subQuestions.length, 0)} 道
         </span>
-        <span>{p.paper ? '模拟卷 · ' + p.paper.title : '不含模拟卷'}</span>
+        <span>
+          {paperCount > 1
+            ? `模拟卷 ${paperCount} 套（${p.papers!.map((item) => item.title).join('、')}）`
+            : p.paper
+              ? '模拟卷 · ' + p.paper.title
+              : '不含模拟卷'}
+        </span>
       </div>
       <div className="row wrap">
         {Object.entries(typeNames).map(([type, title]) => (
@@ -196,8 +205,50 @@ function ImportPanel() {
             </select>
           </label>
         </div>
+        <input
+          ref={picker}
+          type="file"
+          accept=".zip,.json,.md"
+          hidden
+          onChange={(e) => {
+            input(e.target.files?.[0])
+            e.target.value = ''
+          }}
+        />
+        <div className="stack">
+          <div className="spread wrap">
+            <h2 className="nowrap">上传 ZIP 资源包（推荐）</h2>
+            <small>笔记、题库与图片统一打包上传</small>
+          </div>
+          <button
+            type="button"
+            className={'dropzone dropzone-zip ' + (over ? 'over' : '')}
+            onClick={() => picker.current?.click()}
+            onDragOver={(e) => {
+              e.preventDefault()
+              drag(true)
+            }}
+            onDragLeave={() => drag(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              drag(false)
+              input(e.dataTransfer.files[0])
+            }}
+          >
+            <div className="row wrap justify-center">
+              {file ? <FileUp /> : <FolderArchive />}
+              <strong>
+                {file ? file.name + ' · 点击更换' : '拖入或选择 .zip 资源包（也兼容单个 .md / .json）'}
+              </strong>
+            </div>
+            <small>
+              支持一个 ZIP 内放多份 .md / .json 与任意图片文件夹（images/、assets/、Typora / Obsidian
+              导出目录），自动匹配路径并跳过 macOS 系统隐藏文件
+            </small>
+          </button>
+        </div>
         {!file && (
-          <>
+          <div className="stack paste-section">
             <div className="spread">
               <h2 className="nowrap">粘贴文本</h2>
               <select
@@ -215,45 +266,18 @@ function ImportPanel() {
               </select>
             </div>
             <textarea
-              rows={9}
+              rows={8}
               spellCheck={false}
               aria-label="导入文本"
-              placeholder="在此粘贴 JSON 或 Markdown，保留原始换行。"
+              placeholder="无图内容也可直接在此粘贴 JSON 或 Markdown，保留原始换行。"
               value={content}
               onChange={(e) => {
                 reset()
                 write(e.target.value)
               }}
             />
-          </>
+          </div>
         )}
-        <input
-          ref={picker}
-          type="file"
-          accept=".json,.md,.zip"
-          hidden
-          onChange={(e) => {
-            input(e.target.files?.[0])
-            e.target.value = ''
-          }}
-        />
-        <button
-          className={'dropzone wrap ' + (over ? 'over' : '')}
-          onClick={() => picker.current?.click()}
-          onDragOver={(e) => {
-            e.preventDefault()
-            drag(true)
-          }}
-          onDragLeave={() => drag(false)}
-          onDrop={(e) => {
-            e.preventDefault()
-            drag(false)
-            input(e.dataTransfer.files[0])
-          }}
-        >
-          <FileUp />
-          {file ? file.name + ' · 点击更换' : '拖入或选择 JSON、Markdown 或含 images/ 的 ZIP 文件'}
-        </button>
         <div className="spread wrap">
           <small>
             {file ? (
@@ -318,7 +342,7 @@ function ImportPanel() {
           </p>
           <p>
             题目新增 {result.inserted}　跳过 {result.skipped}　覆盖 {result.overwritten}　生成试卷{' '}
-            {result.paperId ? 1 : 0}
+            {result.paperIds?.length ?? (result.paperId ? 1 : 0)}
           </p>
           <div className="row wrap">
             <Link to="/knowledge" className="btn" onClick={() => select(result.subjectId)}>
@@ -343,9 +367,15 @@ function Templates() {
   return (
     <div className="stack">
       <ol className="card stack">
-        <li>1. 复制对应模板，附上可分享的试卷、复习笔记或 PPT。</li>
-        <li>2. 交给你使用的 AI 工具转换，核对答案与分值，图片放在同级 images/ 目录。</li>
-        <li>3. 回到「导入内容」粘贴结果，或上传 ZIP。检查预览后确认入库。</li>
+        <li>1. 复制对应模板，附上可分享的试卷、复习笔记或 PPT 交给你的 AI 工具转换。</li>
+        <li>
+          2. 将生成的一个或多个 <code>.md</code> / <code>.json</code> 文档与对应图片文件夹（如{' '}
+          <code>images/</code>、<code>assets/</code> 或原笔记图片目录）放在同一目录，统一压缩为{' '}
+          <strong>单个 .zip 文件</strong>。
+        </li>
+        <li>
+          3. 回到「导入内容」拖入该 <code>.zip</code> 资源包，预览核对公式、图片与题目无误后一键入库（电脑端与手机离线版同样适用）。
+        </li>
       </ol>
       {[
         [examPrompt, '模拟卷 / 试题 → 标准 JSON'],

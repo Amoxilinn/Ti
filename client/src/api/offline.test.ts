@@ -96,4 +96,56 @@ $$\\lim_{x \\to 0} \\frac{\\sin x}{x} = {{1}}$$
     expect(match).toBeTruthy()
     expect(resolveAssetUrl(match![0])).toMatch(/^data:image\/svg\+xml/)
   })
+
+  it('imports unified multi-doc ZIP with arbitrary image folders and ignores macOS metadata offline', async () => {
+    const md = `---
+subject: 线性代数
+chapter: 第一章 矩阵
+kind: knowledge
+---
+
+## 矩阵乘法
+> importance: 3 | tags: 矩阵
+
+见图示 ![矩阵](./assets/mat.svg)
+`
+    const exam = JSON.stringify({
+      subject: { name: '线性代数' },
+      paper: { title: '线代模拟卷', durationMinutes: 90 },
+      questions: [
+        {
+          type: 'judge',
+          chapter: '第一章 矩阵',
+          content: '矩阵乘法满足交换律 ![图](mat.svg)',
+          answer: false,
+          score: 5,
+          knowledgeTitles: ['矩阵乘法'],
+        },
+      ],
+    })
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"></svg>'
+    const zipped = zipSync({
+      'linear/notes.md': strToU8(md),
+      'linear/exam.json': strToU8(exam),
+      'linear/assets/mat.svg': strToU8(svg),
+      '__MACOSX/linear/._notes.md': strToU8('junk'),
+    })
+    const copy = new Uint8Array(zipped.byteLength)
+    copy.set(zipped)
+    const file = new File([copy.buffer], 'linear.zip', { type: 'application/zip' })
+    const form = new FormData()
+    form.set('file', file)
+
+    const preview = await offlineApi.preview(form)
+    expect(preview.errors).toEqual([])
+    expect(preview.docsCount).toBe(2)
+    expect(preview.imageCount).toBe(1)
+    expect(preview.knowledgePoints).toHaveLength(1)
+    expect(preview.questions).toHaveLength(1)
+
+    const res = await offlineApi.commit(form)
+    expect(res.addedKnowledge).toBe(1)
+    expect(res.inserted).toBe(1)
+    expect(res.paperIds).toHaveLength(1)
+  })
 })

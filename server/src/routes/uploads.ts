@@ -54,7 +54,15 @@ export function unzip(data: Buffer, limit: number) {
         !/[\\:\0]/.test(path) && !path.startsWith('/') && !path.split('/').includes('..'),
         'ZIP 内路径无效',
       )
-      if (entry.isDirectory || path.startsWith('__MACOSX/') || path.endsWith('.DS_Store')) continue
+      const base = path.split('/').at(-1) ?? ''
+      if (
+        entry.isDirectory ||
+        path.startsWith('__MACOSX/') ||
+        base.startsWith('._') ||
+        base === '.DS_Store' ||
+        base === 'Thumbs.db'
+      )
+        continue
       const { size, method, crc } = entry.header
       ensure(!files.has(path) && [0, 8].includes(method), 'ZIP 条目重复或压缩方式不支持')
       limit -= size

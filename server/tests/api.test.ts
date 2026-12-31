@@ -190,6 +190,74 @@ it.each(['json', 'md'])('上传文档与带图 ZIP %s，预览无写入，入库
   const image = await app.request(q.content.split('(')[1].slice(0, -1))
   expect(Buffer.from(await image.arrayBuffer())).toEqual(png)
 })
+it('统一 ZIP 包支持多文档、任意图片目录、跳过 macOS 隐藏文件并生成多套试卷', async () => {
+  setup()
+  const zip = new Zip()
+  zip.addFile(
+    '期末包/notes.md',
+    Buffer.from(
+      '---\nsubject: 操作系统\nchapter: 第一章 进程\nkind: knowledge\n---\n## 进程状态\n> importance: 3 | tags: 核心\n\n状态转换见 ![状态图](./notes.assets/state.png)。',
+    ),
+  )
+  zip.addFile(
+    '期末包/exam-a.json',
+    Buffer.from(
+      JSON.stringify({
+        subject: { name: '操作系统' },
+        paper: { title: '模拟卷 A', durationMinutes: 90 },
+        questions: [
+          {
+            type: 'judge',
+            chapter: '第一章 进程',
+            content: '看图判断 ![图](./assets/q1.png)',
+            answer: true,
+            score: 5,
+            knowledgeTitles: ['进程状态'],
+          },
+        ],
+      }),
+    ),
+  )
+  zip.addFile(
+    '期末包/exam-b.json',
+    Buffer.from(
+      JSON.stringify({
+        subject: { name: '操作系统' },
+        paper: { title: '模拟卷 B', durationMinutes: 60 },
+        questions: [
+          {
+            type: 'judge',
+            chapter: '第一章 进程',
+            content: '调度题 ![图](state.png)',
+            answer: false,
+            score: 5,
+          },
+        ],
+      }),
+    ),
+  )
+  zip.addFile('期末包/notes.assets/state.png', png)
+  zip.addFile('期末包/assets/q1.png', png)
+  zip.addFile('__MACOSX/期末包/._notes.md', Buffer.from('mac metadata'))
+  zip.addFile('期末包/.DS_Store', Buffer.from('dsstore'))
+
+  const upload = () => file('bundle.zip', zip.toBuffer())
+  const preview = await api('import/preview', upload())
+  expect(preview.errors).toEqual([])
+  expect(preview.docsCount).toBe(3)
+  expect(preview.imageCount).toBe(2)
+  expect(preview.knowledgePoints).toHaveLength(1)
+  expect(preview.questions).toHaveLength(2)
+  expect(preview.papers).toHaveLength(2)
+
+  const committed = await api('import/commit', upload())
+  expect(committed.addedKnowledge).toBe(1)
+  expect(committed.inserted).toBe(2)
+  expect(committed.paperIds).toHaveLength(2)
+  const [kp] = await api('knowledge')
+  const imgPath = kp.content.match(/\/uploads\/[^)]+/)![0]
+  expect((await app.request(imgPath)).status).toBe(200)
+})
 it('按规范原文导入含子题、知识点、整卷的 JSON 和 Markdown 笔记', async () => {
   setup()
   const spec = readFileSync('docs/IMPORT_SPEC.md', 'utf8')

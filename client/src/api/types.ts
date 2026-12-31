@@ -47,6 +47,7 @@ export type Imported = {
   overwritten: number
   questionIds: string[]
   paperId?: string
+  paperIds?: string[]
   warnings: ImportPreview['warnings']
 }
 
